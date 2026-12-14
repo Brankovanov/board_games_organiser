@@ -4,7 +4,42 @@
  */
 
 export const SORT_KEYS = ['name', 'year', 'added'];
+/** Fields the add and edit form can change. */
+export const FORM_FIELDS = ['name', 'year', 'minPlayers', 'maxPlayers', 'playTime', 'image'];
 const SORT_STORAGE_KEY = 'bgc.sort';
+
+/**
+ * A BGG game with edits shows base fields overlaid by `edited`; a `null` edit hides the base field.
+ * @param {object} game as stored
+ * @returns {object} the game as the user sees it
+ */
+export function effectiveGame(game) {
+  if (!game.edited) return game;
+  const { edited, ...base } = game;
+  const shown = { ...base };
+  for (const [field, value] of Object.entries(edited)) {
+    if (value === null) delete shown[field];
+    else shown[field] = value;
+  }
+  return shown;
+}
+
+/**
+ * Changes a form submission makes to a game. Cleared fields become `null`.
+ * @param {object} current the game as shown (see effectiveGame)
+ * @param {Record<string, string>} values trimmed form values
+ * @returns {Record<string, string | null>} only the fields that differ
+ */
+export function diffGame(current, values) {
+  const changes = {};
+  for (const field of FORM_FIELDS) {
+    const before = current[field] === undefined ? '' : String(current[field]);
+    const after = values[field] ?? '';
+    if (before === after) continue;
+    changes[field] = after === '' ? null : after;
+  }
+  return changes;
+}
 
 /**
  * Same folding as the server index: lowercase, no diacritics, trimmed.
@@ -70,10 +105,10 @@ export function saveSortPreference(key, storage = globalThis.localStorage) {
 /**
  * Renders collection rows with textContent only (AGENTS.md UI rules).
  * @param {HTMLElement} list
- * @param {object[]} games
- * @param {{onRemove: (game: object) => void}} handlers
+ * @param {object[]} games effective games (see effectiveGame)
+ * @param {{onEdit: (game: object) => void, onRemove: (game: object) => void}} handlers
  */
-export function renderGameList(list, games, { onRemove }) {
+export function renderGameList(list, games, { onEdit, onRemove }) {
   list.replaceChildren(...games.map((game) => {
     const li = document.createElement('li');
     li.className = 'game';
@@ -94,13 +129,19 @@ export function renderGameList(list, games, { onRemove }) {
     meta.textContent = metaLine(game);
     info.append(title, meta);
 
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit ${game.name}`);
+    edit.addEventListener('click', () => onEdit(game));
+
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Remove ${game.name} from my collection`);
     remove.addEventListener('click', () => onRemove(game));
 
-    li.append(thumb, info, remove);
+    li.append(thumb, info, edit, remove);
     return li;
   }));
 }

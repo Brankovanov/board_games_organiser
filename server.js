@@ -7,7 +7,7 @@ import { createBggClient } from './src/bggClient.js';
 import { fail, readJson, readText, sendError, sendJson } from './src/http.js';
 import { parseSearchItems, parseThingItems } from './src/xml.js';
 import { buildIndex, loadIndex, MAX_RESULTS, queryIndex, saveIndex } from './src/searchIndex.js';
-import { createStore, isGameId, toGameRecord } from './src/store.js';
+import { createStore, isGameId, toGamePatch, toGameRecord, toManualRecord } from './src/store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -29,9 +29,19 @@ async function handleApi(req, res, url, { store, bgg, index, dataDir }) {
   }
 
   if (route === 'POST /api/games') {
-    const record = toGameRecord(await readJson(req));
-    const { game, created } = await store.add(record);
+    const body = await readJson(req);
+    if (body && body.source === 'manual') {
+      return sendJson(res, 201, await store.addManual(toManualRecord(body)));
+    }
+    const { game, created } = await store.add(toGameRecord(body));
     return sendJson(res, created ? 201 : 200, game);
+  }
+
+  if (route === 'PATCH /api/games') {
+    const id = url.searchParams.get('id');
+    if (!isGameId(id)) throw fail('BAD_INPUT', 'id must be a string of digits');
+    const patch = toGamePatch(await readJson(req));
+    return sendJson(res, 200, await store.update(id, patch));
   }
 
   if (route === 'DELETE /api/games') {

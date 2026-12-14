@@ -24,6 +24,7 @@
           <button type="submit">Search</button>
         </form>
         <button id="live-search" type="button" hidden>Search BoardGameGeek</button>
+        <p><button id="add-manual" type="button">Add a game manually</button></p>
         <p id="message" class="muted" role="status"></p>
       </section>
 
@@ -55,6 +56,46 @@
         <input id="import-file" type="file" accept=".csv,text/csv">
       </section>
     </main>
+
+    <dialog id="game-dialog" aria-labelledby="game-dialog-title">
+      <form id="game-form" method="dialog">
+        <h2 id="game-dialog-title"></h2>
+        <p id="game-dialog-note" class="muted"></p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="field-name">Name</label>
+            <input id="field-name" name="name" type="text" maxlength="200" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="field-year">Year</label>
+            <input id="field-year" name="year" type="text" inputmode="numeric" maxlength="10">
+          </div>
+          <div class="field">
+            <label for="field-min">Min players</label>
+            <input id="field-min" name="minPlayers" type="text" inputmode="numeric" maxlength="10">
+          </div>
+          <div class="field">
+            <label for="field-max">Max players</label>
+            <input id="field-max" name="maxPlayers" type="text" inputmode="numeric" maxlength="10">
+          </div>
+          <div class="field">
+            <label for="field-time">Play time (minutes)</label>
+            <input id="field-time" name="playTime" type="text" inputmode="numeric" maxlength="10">
+          </div>
+          <div class="field full">
+            <label for="field-image">Image URL</label>
+            <input id="field-image" name="image" type="url" maxlength="500">
+          </div>
+        </div>
+        <p id="game-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="game-reset" type="button" hidden>Reset to BGG data</button>
+          <span class="spacer"></span>
+          <button id="game-cancel" type="button">Cancel</button>
+          <button id="game-save" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" role="status" hidden>
       <span id="toast-text"></span>

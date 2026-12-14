@@ -75,6 +75,12 @@ docs/SMOKE.md
 ```
 `id` is always a **string** of digits. Unknown fields are omitted, never `"undefined"`.
 
+Optional fields added for manual games and edits:
+- `"source": "manual"` marks a game that is not from BGG. Manual ids start at `9000000001` and count up from the highest manual id. Records without `source` are BGG games.
+- `"edited": {field: value | null}` on a BGG game holds the user's overrides. The base BGG fields are kept. A `null` value hides that field.
+
+Migration: none needed. Existing records have neither field and keep their meaning.
+
 **Endpoints**
 
 | Method | Path | Behaviour |
@@ -82,7 +88,8 @@ docs/SMOKE.md
 | GET | `/api/search?q=` | JSON `[{id,name,year,rank,source}]`, max 8. `source` is `index` or `live`. 400 if `q` < 2 chars. `&live=1` queries BGG directly; only sent on explicit user action. 204 if a newer live search superseded this one |
 | GET | `/api/thing?id=` | Normalised JSON game details (server parses the XML). 400 if id isn't digits |
 | GET | `/api/games` | Collection array |
-| POST | `/api/games` | Body = Game. 201 on create, 200 if it already exists (idempotent) |
+| POST | `/api/games` | Body = Game. 201 on create, 200 if it already exists (idempotent). With `"source": "manual"` it adds a manual game with a new id (201) |
+| PATCH | `/api/games?id=` | Body = changed fields. `null` or `''` clears a field. `{"reset": true}` drops a BGG game's `edited` overrides (400 for manual games). 200 with the game. 404 if unknown, 400 if id isn't digits or name is cleared |
 | DELETE | `/api/games?id=` | 204, whether or not the game existed (idempotent). 400 if id isn't digits |
 | GET | `/api/index/status` | `{ready, count, builtAt}` |
 | POST | `/api/index/import` | Body = raw CSV text, `Content-Type: text/csv` (400 otherwise, 413 over 50 MB). Builds the index. Returns `{count, builtAt}` |

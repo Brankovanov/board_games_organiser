@@ -201,4 +201,36 @@ describe('HTTP API', () => {
     const res = await fetch(`${base}/api/search?q=superseded&live=1`);
     assert.equal(res.status, 204);
   });
+
+  it('adds a manual game with a new id and edits it with PATCH', async () => {
+    const added = await fetch(`${base}/api/games`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'manual', name: 'Home game', year: '2024' }),
+    });
+    assert.equal(added.status, 201);
+    const game = await added.json();
+    assert.equal(game.source, 'manual');
+    assert.ok(/^\d+$/.test(game.id));
+
+    const patched = await fetch(`${base}/api/games?id=${game.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Home game v2', year: null }),
+    });
+    assert.equal(patched.status, 200);
+    const body = await patched.json();
+    assert.equal(body.name, 'Home game v2');
+    assert.equal('year' in body, false);
+  });
+
+  it('rejects PATCH with a malformed id', async () => {
+    const res = await fetch(`${base}/api/games?id=abc`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).code, 'BAD_INPUT');
+  });
 });

@@ -1,6 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterGames, readSortPreference, sortGames } from '../public/collection.js';
+import { diffGame, effectiveGame, filterGames, readSortPreference, sortGames } from '../public/collection.js';
+
+test('effectiveGame overlays edits on the BGG data and drops null edits', () => {
+  const stored = { id: '13', name: 'CATAN', year: '1995', playTime: '120', edited: { year: '1996', playTime: null } };
+  assert.deepEqual(effectiveGame(stored), { id: '13', name: 'CATAN', year: '1996' });
+  const plain = { id: '13', name: 'CATAN' };
+  assert.equal(effectiveGame(plain), plain);
+});
+
+test('diffGame returns only changed fields, with cleared fields as null', () => {
+  const current = { name: 'CATAN', year: '1995', minPlayers: '3' };
+  const values = { name: 'CATAN', year: '1996', minPlayers: '', maxPlayers: '4', playTime: '', image: '' };
+  assert.deepEqual(diffGame(current, values), { year: '1996', minPlayers: null, maxPlayers: '4' });
+});
 
 const games = [
   { id: '1', name: 'Wingspan', year: '2019', addedAt: '2026-01-02T00:00:00.000Z' },

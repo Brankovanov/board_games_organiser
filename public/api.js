@@ -60,6 +60,12 @@ export const api = {
 
   addGame: ({ id, name, year }) => request('/api/games', json('POST', { id, name, year })),
 
+  /** @param {Record<string, string>} fields form values; the server assigns the id */
+  addManualGame: (fields) => request('/api/games', json('POST', { ...fields, source: 'manual' })),
+
+  /** @param {Record<string, string | null> | {reset: true}} changes */
+  patchGame: (id, changes) => request(`/api/games?id=${encodeURIComponent(id)}`, json('PATCH', changes)),
+
   /** keepalive lets a removal finish when the window closes during the undo period. */
   removeGame: (id, { keepalive = false } = {}) =>
     request(`/api/games?id=${encodeURIComponent(id)}`, { method: 'DELETE', keepalive }),
