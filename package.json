@@ -5,12 +5,19 @@
   "description": "Windows desktop board game catalogue",
   "license": "MIT",
   "type": "module",
-  "main": "server.js",
+  "main": "main.js",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "start": "node server.js",
+    "desktop": "electron .",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
   }
 }

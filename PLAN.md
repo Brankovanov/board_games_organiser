@@ -132,11 +132,11 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** typing "cata" shows CATAN near the top within one frame, offline.
 
 ### Phase 4: Electron shell (1 day)
-- [ ] Fix `main.js` single-instance handling: if the lock isn't acquired, quit *and stop*; on `second-instance`, focus the existing window.
-- [ ] `webPreferences`: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Deny all navigation away from `127.0.0.1:<port>`; open external links via `shell.openExternal` only for `https:`.
-- [ ] Remember window size/position (`DATA_DIR/window.json`).
-- [ ] Menu: File → Import game data…, Open data folder, Set BGG token… (writes `token.txt`).
-- [ ] App icon (`build/icon.ico`, 256 px).
+- [x] Fix `main.js` single-instance handling: if the lock isn't acquired, quit *and stop*; on `second-instance`, focus the existing window.
+- [x] `webPreferences`: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Deny all navigation away from `127.0.0.1:<port>`; open external links via `shell.openExternal` only for `https:`.
+- [x] Remember window size/position (`DATA_DIR/window.json`).
+- [x] Menu: File → Import game data…, Open data folder, Set BGG token… (writes `token.txt`).
+- [x] App icon (`build/icon.ico`, 256 px). Drawn procedurally (a plain die); replace with final artwork before release.
 
 **Done when:** `npm run desktop` works from a clean `%APPDATA%`, and a second launch focuses the first.
 

@@ -27,6 +27,8 @@ Env vars: `PORT`, `DATA_DIR`, `BGG_TOKEN`.
 | Path | Responsibility |
 |------|----------------|
 | `main.js` | Electron lifecycle, window, menu. No business logic |
+| `desktop/` | Electron-only renderer pages (token dialog) and their sandboxed preload (`preload.cjs`) |
+| `build/` | App icon for Electron and the installer |
 | `server.js` | Wires `src/` modules; exports `start(port)` |
 | `src/config.js` | Paths and constants |
 | `src/http.js` | Response helpers, body reading, security guards |

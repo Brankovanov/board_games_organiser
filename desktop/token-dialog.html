@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set BGG token</title>
+  <link rel="stylesheet" href="../public/style.css">
+</head>
+<body>
+  <main class="dialog">
+    <h1>Set BGG token</h1>
+    <p>Paste your BoardGameGeek API token. It is stored only in your data folder and is never shown again.</p>
+    <form id="token-form" autocomplete="off">
+      <label for="token-input">Token</label>
+      <input id="token-input" name="token" type="password" required autocomplete="off" spellcheck="false">
+      <p id="token-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="token-cancel">Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </main>
+  <script src="token-dialog.js"></script>
+</body>
+</html>
