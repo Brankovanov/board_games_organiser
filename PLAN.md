@@ -110,10 +110,10 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** `npm test` passes and `npm start` behaves as before.
 
 ### Phase 2: Upstream client and security (1 day)
-- [ ] `bggClient.js`: serial queue, 5000 ms gap (configurable), up to 3 attempts on 429/500/503 with backoff, cache with TTL (1 h for `/thing`), token read from env or `DATA_DIR/token.txt` per call.
-- [ ] Surface `BGG_BUSY` and `BGG_AUTH` (401/403) as distinct errors; the UI shows a specific message.
-- [ ] Server hardening: reject requests whose `Host` isn't `127.0.0.1:<port>`/`localhost:<port>` (DNS rebinding); require `Content-Type: application/json` on POST; reject cross-origin `Origin` on mutating calls; cap request body at 64 KB (CSV import: 50 MB).
-- [ ] `xml.js` and `/api/thing` returning normalised JSON; unit tests against fixtures.
+- [x] `bggClient.js`: serial queue, 5000 ms gap (configurable), up to 3 attempts on 429/500/503 with backoff, cache with TTL (1 h for `/thing`), token read from env or `DATA_DIR/token.txt` per call.
+- [x] Surface `BGG_BUSY` and `BGG_AUTH` (401/403) as distinct errors; the UI shows a specific message. (Server side done; UI message in Phase 5.)
+- [x] Server hardening: reject requests whose `Host` isn't `127.0.0.1:<port>`/`localhost:<port>` (DNS rebinding); require `Content-Type: application/json` on POST; reject cross-origin `Origin` on mutating calls; cap request body at 64 KB (CSV import: 50 MB).
+- [x] `xml.js` and `/api/thing` returning normalised JSON; unit tests against fixtures. (Fixture is hand-written and still needs a real capture, see Phase 0.)
 
 **Done when:** a burst of 10 parallel `/api/thing` calls results in spaced upstream calls (tested with a fake `fetch`), and a foreign `Host` header gets 403.
 

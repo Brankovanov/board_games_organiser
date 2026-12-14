@@ -56,6 +56,11 @@ export function sendError(res, err) {
  */
 export function readJson(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
+    const contentType = req.headers['content-type'] ?? '';
+    if (!contentType.startsWith('application/json')) {
+      reject(fail('BAD_INPUT', 'Content-Type must be application/json'));
+      return;
+    }
     const chunks = [];
     let size = 0;
     let tooLarge = false;

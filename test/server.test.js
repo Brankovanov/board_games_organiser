@@ -1,19 +1,29 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { request } from 'node:http';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { start } from '../server.js';
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
 describe('HTTP API', () => {
   let dir;
   let server;
   let base;
+  let port;
 
   before(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'bgc-api-'));
-    server = await start(0, { dataDir: dir });
-    base = `http://127.0.0.1:${server.address().port}`;
+    const thingXml = await readFile(path.join(FIXTURES, 'bgg-thing-13.xml'), 'utf8');
+    const bgg = {
+      thing: async (ids) => (ids[0] === '13' ? thingXml : '<items></items>'),
+    };
+    server = await start(0, { dataDir: dir, bgg });
+    port = server.address().port;
+    base = `http://127.0.0.1:${port}`;
   });
 
   after(async () => {
@@ -21,6 +31,17 @@ describe('HTTP API', () => {
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
   });
+
+  /** Raw request so tests can set Host and Origin, which fetch controls. */
+  const rawRequest = (method, reqPath, { headers = {}, body } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, method, path: reqPath, headers }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
 
   const post = (body, raw = false) =>
     fetch(`${base}/api/games`, {
@@ -82,5 +103,50 @@ describe('HTTP API', () => {
     const res = await fetch(`${base}/`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /text\/html/);
+  });
+
+  it('normalises /api/thing results from the BGG client', async () => {
+    const res = await fetch(`${base}/api/thing?id=13`);
+    assert.equal(res.status, 200);
+    const game = await res.json();
+    assert.equal(game.name, 'CATAN');
+    assert.equal(game.minPlayers, '3');
+  });
+
+  it('returns 404 from /api/thing for an unknown id and 400 for a bad id', async () => {
+    const missing = await fetch(`${base}/api/thing?id=999999`);
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).code, 'NOT_FOUND');
+
+    const bad = await fetch(`${base}/api/thing?id=abc`);
+    assert.equal(bad.status, 400);
+  });
+
+  it('rejects a foreign Host header with 403', async () => {
+    const status = await rawRequest('GET', '/api/games', { headers: { Host: 'evil.example' } });
+    assert.equal(status, 403);
+  });
+
+  it('rejects a cross-origin write with 403', async () => {
+    const status = await rawRequest('POST', '/api/games', {
+      headers: {
+        Host: `127.0.0.1:${port}`,
+        Origin: 'http://evil.example',
+        'Content-Type': 'application/json',
+        'Content-Length': 2,
+      },
+      body: '{}',
+    });
+    assert.equal(status, 403);
+  });
+
+  it('rejects a non-JSON Content-Type with 400', async () => {
+    const res = await fetch(`${base}/api/games`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: '{"id":"1","name":"x"}',
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).code, 'BAD_INPUT');
   });
 });
