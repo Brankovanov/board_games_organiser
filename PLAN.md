@@ -111,7 +111,7 @@ Each phase ends in a working app and a commit. Do them in order.
 
 ### Phase 2: Upstream client and security (1 day)
 - [x] `bggClient.js`: serial queue, 5000 ms gap (configurable), up to 3 attempts on 429/500/503 with backoff, cache with TTL (1 h for `/thing`), token read from env or `DATA_DIR/token.txt` per call.
-- [x] Surface `BGG_BUSY` and `BGG_AUTH` (401/403) as distinct errors; the UI shows a specific message. (Server side done; UI message in Phase 5.)
+- [x] Surface `BGG_BUSY` and `BGG_AUTH` (401/403) as distinct errors; the UI shows a specific message. (Server and UI done in Phase 5.)
 - [x] Server hardening: reject requests whose `Host` isn't `127.0.0.1:<port>`/`localhost:<port>` (DNS rebinding); require `Content-Type: application/json` on POST; reject cross-origin `Origin` on mutating calls; cap request body at 64 KB (CSV import: 50 MB).
 - [x] `xml.js` and `/api/thing` returning normalised JSON; unit tests against fixtures. (Fixture is hand-written and still needs a real capture, see Phase 0.)
 
@@ -141,11 +141,11 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** `npm run desktop` works from a clean `%APPDATA%`, and a second launch focuses the first.
 
 ### Phase 5: UI quality (1 day)
-- [ ] Split `app.js` into ES modules (`api.js`, `autocomplete.js`, `collection.js`).
-- [ ] Accessibility: `aria-activedescendant` on the combobox, live region for results count, visible focus states, `prefers-reduced-motion`.
-- [ ] Empty/error/loading states for search, add, and import. Debounce 120 ms (the index is local); 300 ms in live mode.
-- [ ] Image fallback placeholder; confirm-undo toast on remove.
-- [ ] Sorting (name, year, date added) persisted in `localStorage`.
+- [x] Split `app.js` into ES modules (`api.js`, `autocomplete.js`, `collection.js`).
+- [x] Accessibility: `aria-activedescendant` on the combobox, live region for results count, visible focus states, `prefers-reduced-motion`.
+- [x] Empty/error/loading states for search, add, and import. Debounce 120 ms (the index is local); 300 ms in live mode.
+- [x] Image fallback placeholder (letter thumb, no remote images: the page CSP is `default-src 'self'`); confirm-undo toast on remove (5 s).
+- [x] Sorting (name, year, date added) persisted in `localStorage`.
 
 **Done when:** keyboard-only use covers search, add, filter, remove; manual check at 360, 768, and 1280 px widths in light and dark mode.
 

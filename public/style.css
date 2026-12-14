@@ -82,8 +82,10 @@ main {
   flex-basis: 100%;
 }
 
-input[type='search'] {
-  flex: 1 1 14rem;
+input[type='search'],
+input[type='text'],
+select {
+  width: 100%;
   min-width: 0;
   padding: 0.5rem;
   font: inherit;
@@ -91,6 +93,79 @@ input[type='search'] {
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.combo {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.suggestions {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.suggestions:empty {
+  display: none;
+}
+
+.suggestions [role='option'] {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.suggestions [role='option'][aria-selected='true'] {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.toolbar .field {
+  flex: 1 1 12rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 0.75rem;
+  background: var(--fg);
+  color: var(--bg);
+  border-radius: 6px;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast button {
+  color: inherit;
+  border-color: currentColor;
 }
 
 button {
@@ -109,18 +184,39 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
-.results {
+.games {
   list-style: none;
   padding: 0;
-  margin: 1rem 0;
+  margin: 0.5rem 0 1rem;
 }
 
-.results li {
+.game {
   display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--border);
+}
+
+.game .info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+}
+
+.game .info strong {
+  overflow-wrap: anywhere;
+}
+
+.thumb {
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--border);
+  color: var(--muted);
+  font-weight: 700;
 }
 
 @media (prefers-reduced-motion: no-preference) {
