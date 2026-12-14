@@ -3,6 +3,7 @@ import path from 'node:path';
 
 export const DEFAULT_PORT = 3000;
 export const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 
 /**
  * Resolves the user data folder. Production uses %APPDATA% (PLAN D6);

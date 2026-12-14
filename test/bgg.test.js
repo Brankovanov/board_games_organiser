@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBggClient, THING_BATCH_MAX } from '../src/bggClient.js';
+import { createBggClient, MAX_QUEUE_DEPTH, NEGATIVE_TTL_MS, THING_BATCH_MAX } from '../src/bggClient.js';
 import { decodeEntities, parseThingItems } from '../src/xml.js';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -68,9 +68,9 @@ describe('bgg client', () => {
       dataDir: dir, env: { BGG_TOKEN: 't' }, fetchImpl, now: clock.now, sleep: clock.sleep,
     });
 
-    await Promise.all(Array.from({ length: 10 }, (_, i) => client.thing([String(i + 1)])));
+    await Promise.all(Array.from({ length: MAX_QUEUE_DEPTH }, (_, i) => client.thing([String(i + 1)])));
 
-    assert.equal(calls.length, 10);
+    assert.equal(calls.length, MAX_QUEUE_DEPTH);
     for (let i = 1; i < calls.length; i += 1) {
       assert.ok(calls[i].at - calls[i - 1].at >= 5000, `call ${i} too soon`);
     }
@@ -132,5 +132,70 @@ describe('bgg client', () => {
 
     await assert.rejects(client.thing(ids), { code: 'BAD_INPUT' });
     assert.equal(calls.length, 0);
+  });
+
+  it('caches an empty search for 24 h so repeated misses do not reach BGG', async () => {
+    let t = 0;
+    const clock = { now: () => t, sleep: async (ms) => { t += ms; } };
+    const empty = await readFile(path.join(FIXTURES, 'bgg-search-empty.xml'), 'utf8');
+    const { fetchImpl, calls } = fakeFetch(clock, () => ok(empty));
+    const client = createBggClient({
+      dataDir: dir, env: { BGG_TOKEN: 't' }, fetchImpl, now: clock.now, sleep: clock.sleep,
+    });
+
+    await client.search('Nonexistent Game');
+    await client.search('nonexistent   game!');
+    assert.equal(calls.length, 1, 'normalised repeat is served from cache');
+
+    t += NEGATIVE_TTL_MS + 1;
+    await client.search('Nonexistent Game');
+    assert.equal(calls.length, 2, 'expired negative entry is refetched');
+  });
+
+  it('does not cache a non-empty search', async () => {
+    const clock = fakeClock();
+    const found = await readFile(path.join(FIXTURES, 'bgg-search-catan.xml'), 'utf8');
+    const { fetchImpl, calls } = fakeFetch(clock, () => ok(found));
+    const client = createBggClient({
+      dataDir: dir, env: { BGG_TOKEN: 't' }, fetchImpl, now: clock.now, sleep: clock.sleep,
+    });
+
+    await client.search('catan');
+    await client.search('catan');
+    assert.equal(calls.length, 2);
+  });
+
+  it('resolves an older queued search to null when a newer one has arrived (latest wins)', async () => {
+    const clock = fakeClock();
+    const { fetchImpl, calls } = fakeFetch(clock, () => ok(EMPTY_ITEMS));
+    const client = createBggClient({
+      dataDir: dir, env: { BGG_TOKEN: 't' }, fetchImpl, now: clock.now, sleep: clock.sleep,
+    });
+
+    const older = client.search('alpha query');
+    const newer = client.search('beta query');
+    assert.equal(await older, null);
+    assert.equal(await newer, EMPTY_ITEMS);
+    assert.equal(calls.length, 1, 'the superseded search never reaches BGG');
+  });
+
+  it('answers BGG_BUSY once the queue is full', async () => {
+    const clock = fakeClock();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const { fetchImpl } = fakeFetch(clock, async () => {
+      await gate;
+      return ok(EMPTY_ITEMS);
+    });
+    const client = createBggClient({
+      dataDir: dir, env: { BGG_TOKEN: 't' }, fetchImpl, now: clock.now, sleep: clock.sleep,
+    });
+
+    const pending = Array.from({ length: MAX_QUEUE_DEPTH }, (_, i) => client.thing([String(i + 1)]));
+    await new Promise((resolve) => setImmediate(resolve));
+    await assert.rejects(client.thing(['99']), { code: 'BGG_BUSY' });
+
+    release();
+    await Promise.all(pending);
   });
 });

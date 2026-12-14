@@ -2,10 +2,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_PORT, resolveDataDir } from './src/config.js';
+import { DEFAULT_PORT, MAX_IMPORT_BYTES, resolveDataDir } from './src/config.js';
 import { createBggClient } from './src/bggClient.js';
-import { fail, readJson, sendError, sendJson } from './src/http.js';
-import { parseThingItems } from './src/xml.js';
+import { fail, readJson, readText, sendError, sendJson } from './src/http.js';
+import { parseSearchItems, parseThingItems } from './src/xml.js';
+import { buildIndex, loadIndex, MAX_RESULTS, queryIndex, saveIndex } from './src/searchIndex.js';
 import { createStore, isGameId, toGameRecord } from './src/store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-async function handleApi(req, res, url, { store, bgg }) {
+async function handleApi(req, res, url, { store, bgg, index, dataDir }) {
   const route = `${req.method} ${url.pathname}`;
 
   if (route === 'GET /api/games') {
@@ -47,6 +48,40 @@ async function handleApi(req, res, url, { store, bgg }) {
     const game = parseThingItems(await bgg.thing([id])).find((item) => item.id === id);
     if (!game) throw fail('NOT_FOUND', 'No game with that id');
     return sendJson(res, 200, game);
+  }
+
+  if (route === 'GET /api/index/status') {
+    const current = index.current;
+    return sendJson(res, 200, current
+      ? { ready: true, count: current.entries.length, builtAt: current.builtAt }
+      : { ready: false, count: 0, builtAt: null });
+  }
+
+  if (route === 'POST /api/index/import') {
+    const built = buildIndex(await readText(req, MAX_IMPORT_BYTES));
+    await saveIndex(dataDir, built);
+    index.current = built;
+    return sendJson(res, 200, { count: built.entries.length, builtAt: built.builtAt });
+  }
+
+  if (route === 'GET /api/search') {
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (q.length < 2 || q.length > 100) throw fail('BAD_INPUT', 'q must be 2 to 100 characters');
+    const local = index.current
+      ? queryIndex(index.current, q).map((r) => ({ ...r, source: 'index' }))
+      : [];
+    if (url.searchParams.get('live') !== '1') return sendJson(res, 200, local);
+
+    const xml = await bgg.search(q);
+    if (xml === null) {
+      res.writeHead(204).end(); // a newer search superseded this one
+      return;
+    }
+    const seen = new Set(local.map((r) => r.id));
+    const live = parseSearchItems(xml)
+      .filter((r) => !seen.has(r.id))
+      .map((r) => ({ ...r, source: 'live' }));
+    return sendJson(res, 200, [...local, ...live].slice(0, MAX_RESULTS));
   }
 
   throw fail('NOT_FOUND', 'Not found');
@@ -86,9 +121,10 @@ async function serveStatic(req, res, url) {
  * @param {{dataDir?: string, bgg?: object}} [options] `bgg` overrides the BGG client (tests)
  * @returns {Promise<import('node:http').Server>}
  */
-export function start(port = DEFAULT_PORT, { dataDir = resolveDataDir(), bgg } = {}) {
+export async function start(port = DEFAULT_PORT, { dataDir = resolveDataDir(), bgg } = {}) {
   const store = createStore(dataDir);
   const client = bgg ?? createBggClient({ dataDir, env: process.env });
+  const index = { current: await loadIndex(dataDir) };
   const allowedHosts = new Set();
   const allowedOrigins = () => [...allowedHosts].map((host) => `http://${host}`);
 
@@ -103,7 +139,7 @@ export function start(port = DEFAULT_PORT, { dataDir = resolveDataDir(), bgg } =
 
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname.startsWith('/api/')) {
-        await handleApi(req, res, url, { store, bgg: client });
+        await handleApi(req, res, url, { store, bgg: client, index, dataDir });
       } else {
         await serveStatic(req, res, url);
       }

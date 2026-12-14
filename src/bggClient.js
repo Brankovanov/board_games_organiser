@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fail } from './http.js';
+import { normalise } from './searchIndex.js';
 import { isGameId } from './store.js';
 
 export const BGG_BASE_URL = 'https://boardgamegeek.com/xmlapi2';
 export const MIN_GAP_MS = 5000;
 export const THING_BATCH_MAX = 20;
 export const THING_TTL_MS = 60 * 60 * 1000;
+export const NEGATIVE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Pending upstream tasks before new requests get BGG_BUSY. */
+export const MAX_QUEUE_DEPTH = 5;
+const MAX_CACHE_ENTRIES = 500;
 
 const MAX_ATTEMPTS = 3;
 const RETRYABLE_STATUS = new Set([429, 500, 503]);
@@ -53,10 +58,19 @@ export function createBggClient({
   const cache = new Map();
   let queue = Promise.resolve();
   let lastStart = -Infinity;
+  let pending = 0;
 
   const enqueue = (task) => {
+    if (pending >= MAX_QUEUE_DEPTH) {
+      return Promise.reject(fail('BGG_BUSY', 'BoardGameGeek is busy, try again later'));
+    }
+    pending += 1;
+    const release = () => {
+      pending -= 1;
+    };
     const run = queue.then(task);
-    queue = run.catch(() => {});
+    run.then(release, release);
+    queue = run.then(() => {}, () => {});
     return run;
   };
 
@@ -89,7 +103,13 @@ export function createBggClient({
     }
   }
 
-  async function get(endpoint, params, ttlMs = 0) {
+  /**
+   * @param {string} endpoint
+   * @param {Record<string, string>} params
+   * @param {{ttlOf?: (text: string) => number, isCurrent?: () => boolean}} [options]
+   *   `isCurrent` false at send time means the request was superseded and resolves to null.
+   */
+  async function get(endpoint, params, { ttlOf = () => 0, isCurrent } = {}) {
     const key = `${endpoint}?${new URLSearchParams(params)}`;
     const cached = cache.get(key);
     if (cached && cached.expires > now()) return cached.text;
@@ -98,10 +118,22 @@ export function createBggClient({
     if (!token) {
       throw fail('BGG_AUTH', 'Add a BGG token (BGG_TOKEN or token.txt) to use BoardGameGeek data');
     }
-    const text = await enqueue(() => send(`${BGG_BASE_URL}/${key}`, token));
-    if (ttlMs > 0) cache.set(key, { text, expires: now() + ttlMs });
+    const text = await enqueue(async () => {
+      if (isCurrent && !isCurrent()) return null;
+      return send(`${BGG_BASE_URL}/${key}`, token);
+    });
+    if (text === null) return null;
+
+    const ttl = ttlOf(text);
+    if (ttl > 0) {
+      cache.delete(key);
+      cache.set(key, { text, expires: now() + ttl });
+      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+    }
     return text;
   }
+
+  let searchSeq = 0;
 
   return {
     /**
@@ -112,7 +144,28 @@ export function createBggClient({
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > THING_BATCH_MAX || !ids.every(isGameId)) {
         throw fail('BAD_INPUT', `Provide 1 to ${THING_BATCH_MAX} numeric ids`);
       }
-      return get('thing', { id: ids.join(',') }, THING_TTL_MS);
+      return get('thing', { id: ids.join(',') }, { ttlOf: () => THING_TTL_MS });
+    },
+
+    /**
+     * Live name search. Only the newest search is sent: an older one still waiting in
+     * the queue resolves to null. Empty results are cached for 24 h, keyed by the
+     * normalised query.
+     * @param {string} query
+     * @returns {Promise<string|null>} raw /search XML, or null if superseded
+     */
+    async search(query) {
+      const key = normalise(query);
+      if (!key) throw fail('BAD_INPUT', 'Provide a search term');
+      const seq = (searchSeq += 1);
+      return get(
+        'search',
+        { query: key, type: 'boardgame' },
+        {
+          ttlOf: (text) => (/<items\b[^>]*\btotal="0"/.test(text) ? NEGATIVE_TTL_MS : 0),
+          isCurrent: () => seq === searchSeq,
+        },
+      );
     },
   };
 }

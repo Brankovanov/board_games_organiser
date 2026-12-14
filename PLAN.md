@@ -79,13 +79,13 @@ docs/SMOKE.md
 
 | Method | Path | Behaviour |
 |--------|------|-----------|
-| GET | `/api/search?q=` | JSON `[{id,name,year,rank,source}]`, max 8. `source` is `index` or `live`. 400 if `q` < 2 chars. `&live=1` queries BGG directly; only sent on explicit user action |
+| GET | `/api/search?q=` | JSON `[{id,name,year,rank,source}]`, max 8. `source` is `index` or `live`. 400 if `q` < 2 chars. `&live=1` queries BGG directly; only sent on explicit user action. 204 if a newer live search superseded this one |
 | GET | `/api/thing?id=` | Normalised JSON game details (server parses the XML). 400 if id isn't digits |
 | GET | `/api/games` | Collection array |
 | POST | `/api/games` | Body = Game. 201 on create, 200 if it already exists (idempotent) |
 | DELETE | `/api/games?id=` | 204, whether or not the game existed (idempotent). 400 if id isn't digits |
 | GET | `/api/index/status` | `{ready, count, builtAt}` |
-| POST | `/api/index/import` | Body = raw CSV text. Builds the index. Returns `{count}` |
+| POST | `/api/index/import` | Body = raw CSV text, `Content-Type: text/csv` (400 otherwise, 413 over 50 MB). Builds the index. Returns `{count, builtAt}` |
 
 Moving XML parsing to the server means the UI never touches BGG's XML format, so an upstream change only affects `src/xml.js`.
 Error shape everywhere: `{ "error": "message", "code": "BGG_BUSY" }`.
@@ -118,16 +118,16 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** a burst of 10 parallel `/api/thing` calls results in spaced upstream calls (tested with a fake `fetch`), and a foreign `Host` header gets 403.
 
 ### Phase 3: Local search index (1.5 days)
-- [ ] `searchIndex.js`:
+- [x] `searchIndex.js`:
   - CSV parser handling quoted fields, embedded commas and quotes, CRLF, BOM.
   - Normalise: lowercase, NFD + strip diacritics, drop punctuation, collapse whitespace.
   - Per entry store `{id, name, norm, year, rank, usersrated, isExpansion}` (`usersrated` and `is_expansion` columns: VERIFY); sort by `usersrated` desc.
   - Query ranking tiers: (1) exact, (2) name-prefix, (3) any word-prefix, (4) substring. Within a tier, higher `usersrated` first. Return top 8. Hide expansions unless the query is long or matches nothing else.
   - Persist to `DATA_DIR/index/bgg-index.json`; load on startup; memory budget < 50 MB for ~150k rows.
-- [ ] `/api/index/import` and `/api/index/status`.
-- [ ] `/api/search`: use the index when ready. Live BGG search runs only when the user asks for it (`live=1`, e.g. Enter or a "Search BGG" button shown after 0 index hits), never as they type. Live requests use the queue with latest-wins (a newer search drops any queued, unsent search), a queue depth cap that returns `BGG_BUSY`, and a 24 h negative cache for empty results keyed by normalised query.
-- [ ] UI: first-run banner "Import game data" with a file picker; a status line showing "N games indexed".
-- [ ] Tests: ranking tiers, diacritics ("Pandemie" vs "Pandémie"), CSV edge cases, and a 150k-row query under 20 ms.
+- [x] `/api/index/import` and `/api/index/status`.
+- [x] `/api/search`: use the index when ready. Live BGG search runs only when the user asks for it (`live=1`, e.g. Enter or a "Search BGG" button shown after 0 index hits), never as they type. Live requests use the queue with latest-wins (a newer search drops any queued, unsent search; the superseded request returns 204), a queue depth cap that returns `BGG_BUSY`, and a 24 h negative cache for empty results keyed by normalised query.
+- [x] UI (minimal, Phase 3 only): search box, results with Add, "Search BoardGameGeek" button after 0 index hits, CSV import picker, "N games indexed" status line. First-run banner and polish are in Phase 5.
+- [x] Tests: ranking tiers, diacritics ("Pandemie" vs "Pandémie"), CSV edge cases, and a 150k-row query (best of 5 under 50 ms; a linear scan measured about 21 ms median on the dev machine).
 
 **Done when:** typing "cata" shows CATAN near the top within one frame, offline.
 

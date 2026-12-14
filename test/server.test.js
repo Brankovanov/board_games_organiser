@@ -18,8 +18,10 @@ describe('HTTP API', () => {
   before(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'bgc-api-'));
     const thingXml = await readFile(path.join(FIXTURES, 'bgg-thing-13.xml'), 'utf8');
+    const searchXml = await readFile(path.join(FIXTURES, 'bgg-search-catan.xml'), 'utf8');
     const bgg = {
       thing: async (ids) => (ids[0] === '13' ? thingXml : '<items></items>'),
+      search: async (q) => (q === 'superseded' ? null : searchXml),
     };
     server = await start(0, { dataDir: dir, bgg });
     port = server.address().port;
@@ -148,5 +150,55 @@ describe('HTTP API', () => {
     });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).code, 'BAD_INPUT');
+  });
+
+  it('reports index status as not ready before any import', async () => {
+    const status = await (await fetch(`${base}/api/index/status`)).json();
+    assert.deepEqual(status, { ready: false, count: 0, builtAt: null });
+  });
+
+  it('imports a CSV dump (text/csv), then searches it locally', async () => {
+    const csv = await readFile(path.join(FIXTURES, 'bgg-dump-sample.csv'), 'utf8');
+    const imported = await fetch(`${base}/api/index/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/csv' },
+      body: csv,
+    });
+    assert.equal(imported.status, 200);
+    assert.equal((await imported.json()).count, 6);
+
+    const status = await (await fetch(`${base}/api/index/status`)).json();
+    assert.equal(status.ready, true);
+
+    const hits = await (await fetch(`${base}/api/search?q=pandemie`)).json();
+    assert.equal(hits[0].name, 'Pandémie');
+    assert.equal(hits[0].source, 'index');
+  });
+
+  it('rejects an import with the wrong Content-Type', async () => {
+    const res = await fetch(`${base}/api/index/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it('validates search length', async () => {
+    const short = await fetch(`${base}/api/search?q=a`);
+    assert.equal(short.status, 400);
+    assert.equal((await short.json()).code, 'BAD_INPUT');
+  });
+
+  it('merges live results after local ones and tags their source', async () => {
+    const hits = await (await fetch(`${base}/api/search?q=catan&live=1`)).json();
+    assert.equal(hits[0].source, 'index');
+    assert.ok(hits.some((h) => h.id === '9999' && h.source === 'live'));
+    assert.equal(hits.filter((h) => h.id === '13').length, 1, 'no duplicate of a local hit');
+  });
+
+  it('returns 204 for a live search superseded by a newer one', async () => {
+    const res = await fetch(`${base}/api/search?q=superseded&live=1`);
+    assert.equal(res.status, 204);
   });
 });

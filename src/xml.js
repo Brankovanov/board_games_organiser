@@ -38,22 +38,43 @@ function elementText(xml, tag) {
  *   minPlayers?: string, maxPlayers?: string, playTime?: string}>}
  */
 export function parseThingItems(xml) {
-  const items = [];
-  for (const m of xml.matchAll(/<item\b([^>]*?)(?<!\/)>([\s\S]*?)<\/item>/g)) {
-    const attrs = parseAttrs(m[1]);
-    const body = m[2];
-    const names = elementAttrs(body, 'name');
-    const primary = names.find((n) => n.type === 'primary') ?? names[0];
+  return parseItems(xml, (attrs, body) => {
     const value = (tag) => elementAttrs(body, tag)[0]?.value;
-    const game = {
+    return {
       id: attrs.id,
-      name: primary?.value,
+      name: primaryName(body),
       year: value('yearpublished'),
       image: elementText(body, 'image'),
       minPlayers: value('minplayers'),
       maxPlayers: value('maxplayers'),
       playTime: value('playingtime'),
     };
+  });
+}
+
+/**
+ * Normalises BGG /search XML into `{id, name, year?}` objects.
+ * @param {string} xml
+ * @returns {Array<{id: string, name?: string, year?: string}>}
+ */
+export function parseSearchItems(xml) {
+  return parseItems(xml, (attrs, body) => ({
+    id: attrs.id,
+    name: primaryName(body),
+    year: elementAttrs(body, 'yearpublished')[0]?.value,
+  }));
+}
+
+function primaryName(body) {
+  const names = elementAttrs(body, 'name');
+  return (names.find((n) => n.type === 'primary') ?? names[0])?.value;
+}
+
+/** Walks `<item>` elements (self-closing ones are skipped) and drops empty fields. */
+function parseItems(xml, pick) {
+  const items = [];
+  for (const m of xml.matchAll(/<item\b([^>]*?)(?<!\/)>([\s\S]*?)<\/item>/g)) {
+    const game = pick(parseAttrs(m[1]), m[2]);
     for (const key of Object.keys(game)) {
       if (game[key] === undefined || game[key] === '') delete game[key];
     }

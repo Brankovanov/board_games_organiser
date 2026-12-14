@@ -3,12 +3,34 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
     <title>Board Game Catalogue</title>
+    <link rel="stylesheet" href="/style.css">
   </head>
   <body>
     <main>
       <h1>Board Game Catalogue</h1>
-      <p>The UI is built in Phase 5.</p>
+
+      <section aria-labelledby="search-heading">
+        <h2 id="search-heading">Search</h2>
+        <form id="search-form" role="search">
+          <label for="search-input">Game name</label>
+          <input id="search-input" type="search" autocomplete="off" minlength="2" maxlength="100" required>
+          <button type="submit">Search</button>
+        </form>
+        <p id="index-status" class="muted" aria-live="polite"></p>
+        <ul id="results" class="results" aria-live="polite"></ul>
+        <button id="live-search" type="button" hidden>Search BoardGameGeek</button>
+        <p id="message" class="muted" role="status"></p>
+      </section>
+
+      <section aria-labelledby="import-heading">
+        <h2 id="import-heading">Search index</h2>
+        <p class="muted">Download the ranks file from BoardGameGeek in your browser, then choose it here.</p>
+        <label for="import-file">Ranks CSV file</label>
+        <input id="import-file" type="file" accept=".csv,text/csv">
+      </section>
     </main>
+    <script src="/app.js" type="module"></script>
   </body>
 </html>

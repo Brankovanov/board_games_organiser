@@ -13,6 +13,13 @@ marked `VERIFY`.
 - [ ] Is a registered application token required for `/xmlapi2`, and in what header format? VERIFY
 - [ ] Terms of Use: caching, display, attribution, commercial use. VERIFY
 
+## Assumptions in code (all VERIFY, from Phase 3)
+
+- `/search` takes `query` and `type=boardgame`. Results are `<items total="N">` with `<item type="boardgame" id>`, `<name type="primary" value>` and optional `<yearpublished value>` (`src/xml.js`).
+- An empty search has `total="0"`. The 24 h negative cache relies on this (`src/bggClient.js`).
+- Dump CSV header names used: `id`, `name`, `yearpublished`, `rank`, `usersrated`, `is_expansion` (`src/searchIndex.js`). Other columns are ignored.
+- Fixtures `test/fixtures/bgg-search-*.xml` and `bgg-dump-sample.csv` are hand-written, not captured.
+
 ## Fixtures
 
 - [ ] CSV sample (first 50 rows) in `test/fixtures/`

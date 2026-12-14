@@ -49,16 +49,17 @@ export function sendError(res, err) {
 }
 
 /**
- * Reads and parses a JSON body, enforcing the size cap.
+ * Reads a request body as text, enforcing the size cap and Content-Type.
  * @param {import('node:http').IncomingMessage} req
- * @param {number} [limit]
- * @returns {Promise<unknown>}
+ * @param {string} type required Content-Type prefix
+ * @param {number} limit
+ * @returns {Promise<string>}
  */
-export function readJson(req, limit = MAX_BODY_BYTES) {
+function readBody(req, type, limit) {
   return new Promise((resolve, reject) => {
     const contentType = req.headers['content-type'] ?? '';
-    if (!contentType.startsWith('application/json')) {
-      reject(fail('BAD_INPUT', 'Content-Type must be application/json'));
+    if (!contentType.startsWith(type)) {
+      reject(fail('BAD_INPUT', `Content-Type must be ${type}`));
       return;
     }
     const chunks = [];
@@ -77,11 +78,33 @@ export function readJson(req, limit = MAX_BODY_BYTES) {
     req.on('error', reject);
     req.on('end', () => {
       if (tooLarge) return;
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        reject(fail('BAD_INPUT', 'Body must be valid JSON'));
-      }
+      resolve(Buffer.concat(chunks).toString('utf8'));
     });
   });
 }
+
+/**
+ * Reads and parses a JSON body, enforcing the size cap.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} [limit]
+ * @returns {Promise<unknown>}
+ */
+export async function readJson(req, limit = MAX_BODY_BYTES) {
+  const text = await readBody(req, 'application/json', limit);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw fail('BAD_INPUT', 'Body must be valid JSON');
+  }
+}
+
+/**
+ * Reads a text body (used for the CSV import), enforcing the size cap.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} limit
+ * @returns {Promise<string>}
+ */
+export function readText(req, limit) {
+  return readBody(req, 'text/csv', limit);
+}
+
