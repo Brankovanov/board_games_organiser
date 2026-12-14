@@ -153,6 +153,7 @@ Each phase ends in a working app and a commit. Do them in order.
 - [x] Empty/error/loading states for search, add, and import. Debounce 120 ms (the index is local); 300 ms in live mode.
 - [x] Image fallback placeholder (letter thumb, no remote images: the page CSP is `default-src 'self'`); confirm-undo toast on remove (5 s).
 - [x] Sorting (name, year, date added) persisted in `localStorage`.
+- [x] Home page is the collection. A local filter bar (name contains, year range, fits players, max play time, source) and a sort control (any property, asc/desc) apply to the local collection. Missing values fail a filter and sort last. The table and cards views switch with a toggle. The view and sort are saved under `localStorage` key `bgc.prefs`. BGG search and manual add live in the "Add a game" dialog.
 
 **Done when:** keyboard-only use covers search, add, filter, remove; manual check at 360, 768, and 1280 px widths in light and dark mode.
 

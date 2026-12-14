@@ -5,9 +5,10 @@ import {
   effectiveGame,
   FORM_FIELDS,
   filterGames,
-  readSortPreference,
-  renderGameList,
-  saveSortPreference,
+  readPreferences,
+  renderGameCards,
+  renderGameTable,
+  savePreferences,
   sortGames,
 } from './collection.js';
 
@@ -15,19 +16,34 @@ const UNDO_MS = 5000;
 const LIVE_DEBOUNCE_MS = 300;
 
 const $ = (selector) => document.querySelector(selector);
+const openAddButton = $('#open-add');
+const addDialog = $('#add-dialog');
+const addCloseButton = $('#add-close');
 const form = $('#search-form');
 const input = $('#search-input');
 const liveButton = $('#live-search');
 const message = $('#message');
+const searchStatus = $('#search-status');
 const statusLine = $('#index-status');
 const importFile = $('#import-file');
 const collectionSection = $('#collection-section');
 const collectionHeading = $('#collection-heading');
-const collectionList = $('#collection');
+const collectionTable = $('#collection-table');
+const collectionRows = $('#collection-rows');
+const cardList = $('#collection-cards');
 const collectionCount = $('#collection-count');
 const collectionEmpty = $('#collection-empty');
-const filterInput = $('#filter-input');
-const sortSelect = $('#sort-select');
+const viewTableButton = $('#view-table');
+const viewCardsButton = $('#view-cards');
+const filterName = $('#filter-name');
+const filterYearFrom = $('#filter-year-from');
+const filterYearTo = $('#filter-year-to');
+const filterPlayers = $('#filter-players');
+const filterTime = $('#filter-time');
+const filterSource = $('#filter-source');
+const sortKeySelect = $('#sort-key');
+const sortDirSelect = $('#sort-dir');
+const clearFiltersButton = $('#clear-filters');
 const toast = $('#toast');
 const toastText = $('#toast-text');
 const undoButton = $('#undo');
@@ -54,8 +70,10 @@ let pending = null;
  */
 let dialogTarget = null;
 let indexReady = false;
-let sort = readSortPreference();
-sortSelect.value = sort;
+/** Display preferences: {sort, dir, view}. Filter text is not saved. */
+let prefs = readPreferences();
+sortKeySelect.value = prefs.sort;
+sortDirSelect.value = prefs.dir;
 
 /** Shows a message as text only; never innerHTML (AGENTS.md UI rules). */
 function say(text) {
@@ -70,25 +88,50 @@ function debounce(fn, ms) {
   };
 }
 
-function renderCollection() {
-  const text = filterInput.value.trim();
-  const visible = sortGames(filterGames(collection.map(effectiveGame), text), sort);
-  renderGameList(collectionList, visible, { onEdit: openEdit, onRemove: removeGame });
-  collectionCount.textContent = collection.length ? `(${collection.length})` : '';
+/** Criteria from the filter bar, as raw strings for filterGames. */
+function currentCriteria() {
+  return {
+    name: filterName.value.trim(),
+    yearFrom: filterYearFrom.value.trim(),
+    yearTo: filterYearTo.value.trim(),
+    players: filterPlayers.value.trim(),
+    maxTime: filterTime.value.trim(),
+    source: filterSource.value,
+  };
+}
 
+/** The container of the view that is showing. */
+function activeRows() {
+  return prefs.view === 'table' ? collectionRows : cardList;
+}
+
+function renderCollection() {
+  const visible = sortGames(filterGames(collection.map(effectiveGame), currentCriteria()), prefs.sort, prefs.dir);
+  const handlers = { onEdit: openEdit, onRemove: removeGame };
+  renderGameTable(collectionRows, visible, handlers);
+  renderGameCards(cardList, visible, handlers);
+
+  const isTable = prefs.view === 'table';
+  collectionTable.hidden = !isTable || visible.length === 0;
+  cardList.hidden = isTable || visible.length === 0;
+  viewTableButton.setAttribute('aria-pressed', String(isTable));
+  viewCardsButton.setAttribute('aria-pressed', String(!isTable));
+
+  collectionCount.textContent = collection.length ? `(${collection.length})` : '';
   collectionEmpty.hidden = visible.length > 0;
   if (!loaded) collectionEmpty.textContent = 'Loading your collection…';
-  else if (collection.length === 0) collectionEmpty.textContent = 'Your collection is empty. Search above to add a game.';
-  else collectionEmpty.textContent = `No games match “${text}”.`;
+  else if (collection.length === 0) collectionEmpty.textContent = 'Your collection is empty. Use “Add a game” above to add one.';
+  else collectionEmpty.textContent = 'No games match the filters.';
 }
 
 function rowIndexOf(id) {
-  return [...collectionList.children].findIndex((row) => row.dataset.id === id);
+  return [...activeRows().children].findIndex((row) => row.dataset.id === id);
 }
 
 /** Moves focus to the row button at `index`, or the heading when no rows are left. */
 function focusRow(index) {
-  const row = collectionList.children[Math.min(index, collectionList.children.length - 1)];
+  const rows = activeRows();
+  const row = rows.children[Math.min(index, rows.children.length - 1)];
   (row?.querySelector('button') ?? collectionHeading).focus();
 }
 
@@ -273,36 +316,44 @@ async function resetGame() {
   }
 }
 
+/** Search and import messages stay inside the add dialog. */
+function sayInSearch(text) {
+  searchStatus.textContent = text;
+}
+
 const combo = attachCombobox({
   input,
   listbox: $('#suggestions'),
   search: (q) => api.search(q, false),
-  onChoose: (item) => openGameDialog({ mode: 'suggestion', item }),
+  onChoose: (item) => {
+    addDialog.close();
+    openGameDialog({ mode: 'suggestion', item });
+  },
   onResults: (items, q) => {
     liveButton.hidden = q.length < 2 || items.length > 0;
-    if (q.length < 2) say('');
-    else if (items.length > 0) say(`${items.length} matches. Use the arrow keys to choose one.`);
-    else if (!indexReady) say('No search index yet. Import the ranks CSV below.');
-    else say('No games found. You can search BoardGameGeek.');
+    if (q.length < 2) sayInSearch('');
+    else if (items.length > 0) sayInSearch(`${items.length} matches. Use the arrow keys to choose one.`);
+    else if (!indexReady) sayInSearch('No search index yet. Import the ranks CSV below.');
+    else sayInSearch('No games found. You can search BoardGameGeek.');
   },
-  onError: (err) => say(messageFor(err)),
+  onError: (err) => sayInSearch(messageFor(err)),
   onPending: (busy) => $('#suggestions').setAttribute('aria-busy', String(busy)),
 });
 
 const runLiveSearch = debounce(async () => {
   const q = input.value.trim();
   if (q.length < 2) return;
-  say('Searching BoardGameGeek…');
+  sayInSearch('Searching BoardGameGeek…');
   try {
     const items = await api.search(q, true);
     if (items === null || q !== input.value.trim()) return; // superseded or the query changed
     combo.show(items);
     liveButton.hidden = items.length > 0;
-    say(items.length > 0
+    sayInSearch(items.length > 0
       ? `${items.length} matches, including BoardGameGeek results.`
       : 'No games found on BoardGameGeek.');
   } catch (err) {
-    say(messageFor(err));
+    sayInSearch(messageFor(err));
   }
 }, LIVE_DEBOUNCE_MS);
 
@@ -314,6 +365,13 @@ async function refreshStatus() {
     : 'No search index yet. Import the ranks CSV below.';
 }
 
+openAddButton.addEventListener('click', () => {
+  addDialog.showModal();
+  input.focus();
+  refreshStatus().catch((err) => sayInSearch(messageFor(err)));
+});
+addCloseButton.addEventListener('click', () => addDialog.close());
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   combo.runNow();
@@ -321,17 +379,45 @@ form.addEventListener('submit', (event) => {
 
 liveButton.addEventListener('click', runLiveSearch);
 
-filterInput.addEventListener('input', renderCollection);
+// Filter text and numbers re-render as you type; selects also fire input, so one listener covers them.
+$('#filters').addEventListener('input', renderCollection);
 
-sortSelect.addEventListener('change', () => {
-  sort = sortSelect.value;
-  saveSortPreference(sort);
+function savePrefsAndRender() {
+  savePreferences(prefs);
   renderCollection();
+}
+
+sortKeySelect.addEventListener('change', () => {
+  prefs = { ...prefs, sort: sortKeySelect.value };
+  savePrefsAndRender();
+});
+
+sortDirSelect.addEventListener('change', () => {
+  prefs = { ...prefs, dir: sortDirSelect.value };
+  savePrefsAndRender();
+});
+
+function setView(view) {
+  prefs = { ...prefs, view };
+  savePrefsAndRender();
+}
+
+viewTableButton.addEventListener('click', () => setView('table'));
+viewCardsButton.addEventListener('click', () => setView('cards'));
+
+clearFiltersButton.addEventListener('click', () => {
+  for (const field of [filterName, filterYearFrom, filterYearTo, filterPlayers, filterTime]) field.value = '';
+  filterSource.value = 'all';
+  renderCollection();
+  filterName.focus();
 });
 
 undoButton.addEventListener('click', undoRemoval);
 
-addManualButton.addEventListener('click', () => openGameDialog({ mode: 'manual' }));
+addManualButton.addEventListener('click', () => {
+  addDialog.close();
+  openGameDialog({ mode: 'manual' });
+});
 gameForm.addEventListener('submit', saveGameDialog);
 $('#game-cancel').addEventListener('click', () => gameDialog.close());
 resetButton.addEventListener('click', resetGame);
@@ -340,13 +426,13 @@ importFile.addEventListener('change', async () => {
   const file = importFile.files[0];
   if (!file) return;
   importFile.disabled = true;
-  say('Importing…');
+  sayInSearch('Importing…');
   try {
     const result = await api.importIndex(await file.text());
-    say(`Imported ${result.count.toLocaleString()} games.`);
+    sayInSearch(`Imported ${result.count.toLocaleString()} games.`);
     await refreshStatus();
   } catch (err) {
-    say(messageFor(err));
+    sayInSearch(messageFor(err));
   } finally {
     importFile.value = '';
     importFile.disabled = false;

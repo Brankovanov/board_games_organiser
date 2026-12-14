@@ -1,12 +1,16 @@
 /**
- * Collection helpers. Filtering and sorting are pure so node:test can cover them; only
- * renderGameList touches the DOM.
+ * Collection helpers. Filtering, sorting, and preferences are pure or take storage as a
+ * parameter, so node:test can cover them; only the render functions touch the DOM.
  */
 
-export const SORT_KEYS = ['name', 'year', 'added'];
+export const SORT_KEYS = ['name', 'year', 'minPlayers', 'maxPlayers', 'playTime', 'added', 'source'];
+export const SORT_DIRS = ['asc', 'desc'];
+export const VIEWS = ['table', 'cards'];
+export const SOURCES = ['all', 'bgg', 'manual'];
 /** Fields the add and edit form can change. */
 export const FORM_FIELDS = ['name', 'year', 'minPlayers', 'maxPlayers', 'playTime', 'image'];
-const SORT_STORAGE_KEY = 'bgc.sort';
+const PREFS_STORAGE_KEY = 'bgc.prefs';
+export const DEFAULT_PREFS = Object.freeze({ sort: 'name', dir: 'asc', view: 'table' });
 
 /**
  * A BGG game with edits shows base fields overlaid by `edited`; a `null` edit hides the base field.
@@ -50,68 +54,185 @@ export function normalizeText(text) {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 
-/**
- * @param {object[]} games
- * @param {string} text
- * @returns {object[]} games whose name contains the text
- */
-export function filterGames(games, text) {
-  const q = normalizeText(text);
-  return q ? games.filter((g) => normalizeText(g.name).includes(q)) : games;
+/** @returns {'manual' | 'bgg'} where the game came from */
+export function sourceOf(game) {
+  return game.source === 'manual' ? 'manual' : 'bgg';
+}
+
+/** @returns {number | null} the value as an integer, or null when it is not one */
+function toInteger(value) {
+  const text = String(value ?? '').trim();
+  return /^-?\d+$/.test(text) ? Number(text) : null;
 }
 
 /**
- * Year and date-added sort newest first; name sort A to Z. Name breaks ties.
+ * Keeps games that match every criterion that is set. Empty criteria are ignored; a game
+ * without a value for a filtered property does not match that filter.
  * @param {object[]} games
- * @param {string} key one of SORT_KEYS
+ * @param {{name?: string, yearFrom?: string, yearTo?: string, players?: string,
+ *   maxTime?: string, source?: string}} [criteria] raw form values
+ * @returns {object[]}
+ */
+export function filterGames(games, criteria = {}) {
+  const q = normalizeText(criteria.name ?? '');
+  const yearFrom = toInteger(criteria.yearFrom);
+  const yearTo = toInteger(criteria.yearTo);
+  const players = toInteger(criteria.players);
+  const maxTime = toInteger(criteria.maxTime);
+  const source = criteria.source ?? 'all';
+
+  return games.filter((game) => {
+    if (q && !normalizeText(game.name).includes(q)) return false;
+    if (yearFrom !== null || yearTo !== null) {
+      const year = toInteger(game.year);
+      if (year === null || (yearFrom !== null && year < yearFrom) || (yearTo !== null && year > yearTo)) return false;
+    }
+    if (players !== null) {
+      // A game with only one player count is treated as fixed at that count.
+      const min = toInteger(game.minPlayers) ?? toInteger(game.maxPlayers);
+      const max = toInteger(game.maxPlayers) ?? toInteger(game.minPlayers);
+      if (min === null || max === null || players < min || players > max) return false;
+    }
+    if (maxTime !== null) {
+      const time = toInteger(game.playTime);
+      if (time === null || time > maxTime) return false;
+    }
+    return source === 'all' || sourceOf(game) === source;
+  });
+}
+
+/** Sort value per key. Null means "no value", which always sorts last. */
+const SORT_VALUES = {
+  name: (game) => game.name,
+  year: (game) => toInteger(game.year),
+  minPlayers: (game) => toInteger(game.minPlayers),
+  maxPlayers: (game) => toInteger(game.maxPlayers),
+  playTime: (game) => toInteger(game.playTime),
+  added: (game) => game.addedAt || null,
+  source: (game) => sourceOf(game),
+};
+
+/**
+ * Sorts by one property. Ties and the name sort use name A to Z. Games with no value for
+ * the property come last in either direction.
+ * @param {object[]} games
+ * @param {string} key one of SORT_KEYS; unknown keys sort by name
+ * @param {string} [dir] 'asc' or 'desc'
  * @returns {object[]} a new array
  */
-export function sortGames(games, key) {
+export function sortGames(games, key = 'name', dir = 'asc') {
+  const valueOf = SORT_VALUES[key] ?? SORT_VALUES.name;
+  const sign = dir === 'desc' ? -1 : 1;
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  const comparers = {
-    year: (a, b) => (Number(b.year) || 0) - (Number(a.year) || 0) || byName(a, b),
-    added: (a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? '') || byName(a, b),
-    name: byName,
-  };
-  return [...games].sort(comparers[key] ?? byName);
+  return [...games].sort((a, b) => {
+    const va = valueOf(a);
+    const vb = valueOf(b);
+    if (va === null || vb === null) {
+      if (va === null && vb === null) return byName(a, b);
+      return va === null ? 1 : -1;
+    }
+    const compared = typeof va === 'string' ? va.localeCompare(vb, undefined, { sensitivity: 'base' }) : va - vb;
+    return compared !== 0 ? compared * sign : byName(a, b);
+  });
 }
 
 /**
  * @param {Pick<Storage, 'getItem'>} [storage]
- * @returns {string} the saved sort key, or 'name' when none or invalid
+ * @returns {{sort: string, dir: string, view: string}} saved preferences; invalid or missing fields use defaults
  */
-export function readSortPreference(storage = globalThis.localStorage) {
+export function readPreferences(storage = globalThis.localStorage) {
+  let saved = {};
   try {
-    const saved = storage.getItem(SORT_STORAGE_KEY);
-    return SORT_KEYS.includes(saved) ? saved : 'name';
+    saved = JSON.parse(storage.getItem(PREFS_STORAGE_KEY) ?? '{}');
   } catch (err) {
-    console.warn('Could not read the saved sort order.', err);
-    return 'name';
+    console.warn('Could not read the saved view settings.', err);
   }
+  const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+  return {
+    sort: pick(saved.sort, SORT_KEYS, DEFAULT_PREFS.sort),
+    dir: pick(saved.dir, SORT_DIRS, DEFAULT_PREFS.dir),
+    view: pick(saved.view, VIEWS, DEFAULT_PREFS.view),
+  };
 }
 
 /**
- * @param {string} key one of SORT_KEYS
+ * @param {{sort: string, dir: string, view: string}} prefs
  * @param {Pick<Storage, 'setItem'>} [storage]
  */
-export function saveSortPreference(key, storage = globalThis.localStorage) {
+export function savePreferences(prefs, storage = globalThis.localStorage) {
   try {
-    storage.setItem(SORT_STORAGE_KEY, key);
+    storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
   } catch (err) {
-    console.warn('Could not save the sort order.', err);
+    console.warn('Could not save the view settings.', err);
   }
 }
 
+/** @returns {string} e.g. "2–4" or "3" or "" */
+function playersText(game) {
+  const players = [...new Set([game.minPlayers, game.maxPlayers].filter(Boolean))];
+  return players.join('–');
+}
+
+/** @returns {string} the source as shown to the user */
+function sourceText(game) {
+  return sourceOf(game) === 'manual' ? 'Manual' : 'BoardGameGeek';
+}
+
+/** Builds an Edit and Remove button pair for one game. */
+function actionButtons(game, { onEdit, onRemove }) {
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.textContent = 'Edit';
+  edit.setAttribute('aria-label', `Edit ${game.name}`);
+  edit.addEventListener('click', () => onEdit(game));
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Remove';
+  remove.setAttribute('aria-label', `Remove ${game.name} from my collection`);
+  remove.addEventListener('click', () => onRemove(game));
+  return [edit, remove];
+}
+
 /**
- * Renders collection rows with textContent only (AGENTS.md UI rules).
- * @param {HTMLElement} list
- * @param {object[]} games effective games (see effectiveGame)
+ * Renders the collection as a table. Text is set with textContent only (AGENTS.md UI rules).
+ * @param {HTMLElement} tbody
+ * @param {object[]} games effective games, already filtered and sorted
  * @param {{onEdit: (game: object) => void, onRemove: (game: object) => void}} handlers
  */
-export function renderGameList(list, games, { onEdit, onRemove }) {
+export function renderGameTable(tbody, games, handlers) {
+  tbody.replaceChildren(...games.map((game) => {
+    const tr = document.createElement('tr');
+    tr.dataset.id = game.id;
+    const cells = [
+      game.name,
+      game.year ?? '',
+      playersText(game),
+      game.playTime ?? '',
+      sourceText(game),
+    ].map((value) => {
+      const td = document.createElement('td');
+      td.textContent = String(value);
+      return td;
+    });
+    const actions = document.createElement('td');
+    actions.className = 'actions';
+    actions.append(...actionButtons(game, handlers));
+    tr.append(...cells, actions);
+    return tr;
+  }));
+}
+
+/**
+ * Renders the collection as cards. Text is set with textContent only (AGENTS.md UI rules).
+ * @param {HTMLElement} list
+ * @param {object[]} games effective games, already filtered and sorted
+ * @param {{onEdit: (game: object) => void, onRemove: (game: object) => void}} handlers
+ */
+export function renderGameCards(list, games, handlers) {
   list.replaceChildren(...games.map((game) => {
     const li = document.createElement('li');
-    li.className = 'game';
+    li.className = 'card';
     li.dataset.id = game.id;
 
     // Placeholder instead of a BGG image: remote images would need a CSP change and break offline use.
@@ -120,38 +241,21 @@ export function renderGameList(list, games, { onEdit, onRemove }) {
     thumb.setAttribute('aria-hidden', 'true');
     thumb.textContent = game.name.charAt(0).toUpperCase();
 
-    const info = document.createElement('div');
-    info.className = 'info';
     const title = document.createElement('strong');
     title.textContent = game.name;
     const meta = document.createElement('span');
     meta.className = 'muted';
-    meta.textContent = metaLine(game);
+    meta.textContent = [game.year, playersText(game) && `${playersText(game)} players`,
+      game.playTime && `${game.playTime} min`, sourceText(game)].filter(Boolean).join(' · ');
+    const info = document.createElement('div');
+    info.className = 'info';
     info.append(title, meta);
 
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.textContent = 'Edit';
-    edit.setAttribute('aria-label', `Edit ${game.name}`);
-    edit.addEventListener('click', () => onEdit(game));
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(...actionButtons(game, handlers));
 
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.textContent = 'Remove';
-    remove.setAttribute('aria-label', `Remove ${game.name} from my collection`);
-    remove.addEventListener('click', () => onRemove(game));
-
-    li.append(thumb, info, edit, remove);
+    li.append(thumb, info, actions);
     return li;
   }));
-}
-
-/** @returns {string} e.g. "2015 · 2–4 players · 60 min" */
-function metaLine(game) {
-  const parts = [];
-  if (game.year) parts.push(game.year);
-  const players = [...new Set([game.minPlayers, game.maxPlayers].filter(Boolean))];
-  if (players.length) parts.push(`${players.join('–')} players`);
-  if (game.playTime) parts.push(`${game.playTime} min`);
-  return parts.join(' · ');
 }

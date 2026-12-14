@@ -8,54 +8,125 @@
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <main>
+    <header class="page-header">
       <h1>Board Game Catalogue</h1>
+      <button id="open-add" type="button" aria-haspopup="dialog">Add a game</button>
+    </header>
 
-      <section aria-labelledby="search-heading">
-        <h2 id="search-heading">Add games</h2>
-        <form id="search-form" role="search">
-          <label for="search-input">Game name</label>
-          <div class="combo">
-            <input id="search-input" type="text" role="combobox" aria-autocomplete="list"
-                   aria-controls="suggestions" aria-expanded="false" autocomplete="off"
-                   minlength="2" maxlength="100" required>
-            <ul id="suggestions" class="suggestions" role="listbox" aria-label="Matching games"></ul>
-          </div>
-          <button type="submit">Search</button>
-        </form>
-        <button id="live-search" type="button" hidden>Search BoardGameGeek</button>
-        <p><button id="add-manual" type="button">Add a game manually</button></p>
-        <p id="message" class="muted" role="status"></p>
-      </section>
+    <main>
+      <p id="message" class="muted" role="status"></p>
 
       <section id="collection-section" aria-labelledby="collection-heading">
-        <h2 id="collection-heading" tabindex="-1">My collection <span id="collection-count" class="muted"></span></h2>
-        <div class="toolbar">
-          <div class="field">
-            <label for="filter-input">Filter by name</label>
-            <input id="filter-input" type="search" autocomplete="off" maxlength="100">
-          </div>
-          <div class="field">
-            <label for="sort-select">Sort by</label>
-            <select id="sort-select">
-              <option value="name">Name (A to Z)</option>
-              <option value="year">Year (newest first)</option>
-              <option value="added">Date added (newest first)</option>
-            </select>
+        <div class="section-head">
+          <h2 id="collection-heading" tabindex="-1">My collection <span id="collection-count" class="muted"></span></h2>
+          <div class="view-toggle" role="group" aria-label="Display as">
+            <button id="view-table" type="button" aria-pressed="false">Table</button>
+            <button id="view-cards" type="button" aria-pressed="false">Cards</button>
           </div>
         </div>
-        <p id="collection-empty" class="muted" hidden></p>
-        <ul id="collection" class="games"></ul>
-      </section>
 
-      <section aria-labelledby="index-heading">
-        <h2 id="index-heading">Search index</h2>
+        <div id="filters" class="filters" role="search" aria-label="Filter and sort the collection">
+          <div class="field wide">
+            <label for="filter-name">Name contains</label>
+            <input id="filter-name" type="search" autocomplete="off" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="filter-year-from">Year from</label>
+            <input id="filter-year-from" type="text" inputmode="numeric" maxlength="4">
+          </div>
+          <div class="field">
+            <label for="filter-year-to">Year to</label>
+            <input id="filter-year-to" type="text" inputmode="numeric" maxlength="4">
+          </div>
+          <div class="field">
+            <label for="filter-players">Fits players</label>
+            <input id="filter-players" type="text" inputmode="numeric" maxlength="3">
+          </div>
+          <div class="field">
+            <label for="filter-time">Play time up to (min)</label>
+            <input id="filter-time" type="text" inputmode="numeric" maxlength="5">
+          </div>
+          <div class="field">
+            <label for="filter-source">Source</label>
+            <select id="filter-source">
+              <option value="all">All</option>
+              <option value="bgg">BoardGameGeek</option>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sort-key">Sort by</label>
+            <select id="sort-key">
+              <option value="name">Name</option>
+              <option value="year">Year</option>
+              <option value="minPlayers">Min players</option>
+              <option value="maxPlayers">Max players</option>
+              <option value="playTime">Play time</option>
+              <option value="added">Date added</option>
+              <option value="source">Source</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sort-dir">Order</label>
+            <select id="sort-dir">
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
+          </div>
+          <div class="field filters-clear">
+            <button id="clear-filters" type="button">Clear filters</button>
+          </div>
+        </div>
+
+        <p id="collection-empty" class="muted" hidden></p>
+        <div class="table-wrap">
+          <table id="collection-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Year</th>
+                <th scope="col">Players</th>
+                <th scope="col">Time (min)</th>
+                <th scope="col">Source</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="collection-rows"></tbody>
+          </table>
+        </div>
+        <ul id="collection-cards" class="cards" hidden></ul>
+      </section>
+    </main>
+
+    <dialog id="add-dialog" aria-labelledby="add-dialog-title">
+      <h2 id="add-dialog-title">Add a game</h2>
+      <form id="search-form" role="search">
+        <label for="search-input">Search BoardGameGeek by name</label>
+        <div class="combo">
+          <input id="search-input" type="text" role="combobox" aria-autocomplete="list"
+                 aria-controls="suggestions" aria-expanded="false" autocomplete="off"
+                 minlength="2" maxlength="100" required>
+          <ul id="suggestions" class="suggestions" role="listbox" aria-label="Matching games"></ul>
+        </div>
+        <button type="submit">Search</button>
+      </form>
+      <p><button id="live-search" type="button" hidden>Search BoardGameGeek</button></p>
+      <p id="search-status" class="muted" role="status"></p>
+      <p><button id="add-manual" type="button">Add a game manually</button></p>
+
+      <section aria-labelledby="index-heading" class="index">
+        <h3 id="index-heading">Search index</h3>
         <p id="index-status" class="muted"></p>
         <p class="muted">Download the ranks file from BoardGameGeek in your browser, then choose it here.</p>
         <label for="import-file">Ranks CSV file</label>
         <input id="import-file" type="file" accept=".csv,text/csv">
       </section>
-    </main>
+
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button id="add-close" type="button">Close</button>
+      </div>
+    </dialog>
 
     <dialog id="game-dialog" aria-labelledby="game-dialog-title">
       <form id="game-form" method="dialog">
