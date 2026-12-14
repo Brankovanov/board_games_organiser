@@ -58,7 +58,8 @@ export const api = {
 
   listGames: () => request('/api/games'),
 
-  addGame: ({ id, name, year }) => request('/api/games', json('POST', { id, name, year })),
+  /** @param {'collection' | 'wishlist'} [list] where a new game goes; the server defaults to the collection */
+  addGame: ({ id, name, year, list }) => request('/api/games', json('POST', { id, name, year, list })),
 
   /** @param {Record<string, string>} fields form values; the server assigns the id */
   addManualGame: (fields) => request('/api/games', json('POST', { ...fields, source: 'manual' })),
@@ -69,4 +70,12 @@ export const api = {
   /** keepalive lets a removal finish when the window closes during the undo period. */
   removeGame: (id, { keepalive = false } = {}) =>
     request(`/api/games?id=${encodeURIComponent(id)}`, { method: 'DELETE', keepalive }),
+
+  listLists: () => request('/api/lists'),
+
+  createList: (name) => request('/api/lists', json('POST', { name })),
+
+  renameList: (id, name) => request(`/api/lists?id=${encodeURIComponent(id)}`, json('PATCH', { name })),
+
+  deleteList: (id) => request(`/api/lists?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

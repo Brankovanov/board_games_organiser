@@ -78,8 +78,12 @@ docs/SMOKE.md
 Optional fields added for manual games and edits:
 - `"source": "manual"` marks a game that is not from BGG. Manual ids start at `9000000001` and count up from the highest manual id. Records without `source` are BGG games.
 - `"edited": {field: value | null}` on a BGG game holds the user's overrides. The base BGG fields are kept. A `null` value hides that field.
+- `"list": "collection" | "wishlist"` says which built-in tab the game is in. A game is in exactly one of them.
+- `"lists": ["<12 hex chars>", ...]` holds the ids of the user's custom lists. A game can be in any number of them, and a custom list can hold any game. A list id is removed from every game when the list is deleted.
 
-Migration: none needed. Existing records have neither field and keep their meaning.
+Custom lists are stored in `DATA_DIR/lists.json` as `[{id, name}]`. Names are 1–50 characters, unique ignoring case, and may not be `collection` or `wish list`.
+
+Migration: none needed. A missing `list` means `collection`. A missing `lists` means no custom lists. Existing records keep their meaning. `list` and `lists` are never stored in `edited`.
 
 **Endpoints**
 
@@ -88,9 +92,13 @@ Migration: none needed. Existing records have neither field and keep their meani
 | GET | `/api/search?q=` | JSON `[{id,name,year,rank,source}]`, max 8. `source` is `index` or `live`. 400 if `q` < 2 chars. `&live=1` queries BGG directly; only sent on explicit user action. 204 if a newer live search superseded this one |
 | GET | `/api/thing?id=` | Normalised JSON game details (server parses the XML). 400 if id isn't digits |
 | GET | `/api/games` | Collection array |
-| POST | `/api/games` | Body = Game. 201 on create, 200 if it already exists (idempotent). With `"source": "manual"` it adds a manual game with a new id (201) |
+| POST | `/api/games` | Body = Game, optional `list`. 201 on create, 200 if it already exists (idempotent). With `"source": "manual"` it adds a manual game with a new id (201) |
 | PATCH | `/api/games?id=` | Body = changed fields. `null` or `''` clears a field. `{"reset": true}` drops a BGG game's `edited` overrides (400 for manual games). 200 with the game. 404 if unknown, 400 if id isn't digits or name is cleared |
 | DELETE | `/api/games?id=` | 204, whether or not the game existed (idempotent). 400 if id isn't digits |
+| GET | `/api/lists` | Custom lists array `[{id,name}]` |
+| POST | `/api/lists` | Body `{name}`. 201 with the list. 400 if the name is empty, too long, reserved, or already used |
+| PATCH | `/api/lists?id=` | Body `{name}` renames the list. 200. 404 if unknown, 400 if the name is invalid |
+| DELETE | `/api/lists?id=` | 204, whether or not the list existed (idempotent). Removes the id from every game's `lists`. Games are kept |
 | GET | `/api/index/status` | `{ready, count, builtAt}` |
 | POST | `/api/index/import` | Body = raw CSV text, `Content-Type: text/csv` (400 otherwise, 413 over 50 MB). Builds the index. Returns `{count, builtAt}` |
 

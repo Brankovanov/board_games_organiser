@@ -5,10 +5,26 @@ import {
   diffGame,
   effectiveGame,
   filterGames,
+  inList,
+  listOf,
   readPreferences,
   savePreferences,
   sortGames,
 } from '../public/collection.js';
+
+test('games without a list field belong to the collection, not the wish list', () => {
+  assert.equal(listOf({ id: '1' }), 'collection');
+  assert.equal(listOf({ id: '1', list: 'wishlist' }), 'wishlist');
+  assert.equal(inList({ id: '1' }, 'collection'), true);
+  assert.equal(inList({ id: '1' }, 'wishlist'), false);
+});
+
+test('custom list tabs only show games that carry that list id', () => {
+  const game = { id: '1', lists: ['aaaaaaaaaaaa'] };
+  assert.equal(inList(game, 'aaaaaaaaaaaa'), true);
+  assert.equal(inList(game, 'bbbbbbbbbbbb'), false);
+  assert.equal(inList({ id: '2' }, 'aaaaaaaaaaaa'), false);
+});
 
 test('effectiveGame overlays edits on the BGG data and drops null edits', () => {
   const stored = { id: '13', name: 'CATAN', year: '1995', playTime: '120', edited: { year: '1996', playTime: null } };

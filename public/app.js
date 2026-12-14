@@ -5,6 +5,8 @@ import {
   effectiveGame,
   FORM_FIELDS,
   filterGames,
+  inList,
+  listOf,
   readPreferences,
   renderGameCards,
   renderGameTable,
@@ -28,10 +30,28 @@ const statusLine = $('#index-status');
 const importFile = $('#import-file');
 const collectionSection = $('#collection-section');
 const collectionHeading = $('#collection-heading');
+const listTabs = $('#list-tabs');
+const newListButton = $('#new-list');
+const listActions = $('#list-actions');
+const renameListButton = $('#rename-list');
+const deleteListButton = $('#delete-list');
+const addTarget = $('#add-target');
+const listDialog = $('#list-dialog');
+const listForm = $('#list-form');
+const listDialogTitle = $('#list-dialog-title');
+const listNameInput = $('#list-name');
+const listError = $('#list-error');
+const listSave = $('#list-save');
+const membershipDialog = $('#membership-dialog');
+const membershipForm = $('#membership-form');
+const membershipTitle = $('#membership-dialog-title');
+const membershipOptions = $('#membership-options');
+const membershipEmpty = $('#membership-empty');
+const membershipError = $('#membership-error');
+const membershipSave = $('#membership-save');
 const collectionTable = $('#collection-table');
 const collectionRows = $('#collection-rows');
 const cardList = $('#collection-cards');
-const collectionCount = $('#collection-count');
 const collectionEmpty = $('#collection-empty');
 const viewTableButton = $('#view-table');
 const viewCardsButton = $('#view-cards');
@@ -62,6 +82,14 @@ const fieldInputs = Object.fromEntries(
 /** Games as the server reports them, minus a removal still in its undo period. */
 let collection = [];
 let loaded = false;
+/** Custom lists in creation order: [{id, name}]. */
+let customLists = [];
+/** Which tab is showing: 'collection' | 'wishlist' | a custom list id. Not saved between runs. */
+let activeTab = 'collection';
+/** The list being renamed, or null when creating one. */
+let listDialogTarget = null;
+/** The game whose custom lists are being edited. */
+let membershipTarget = null;
 /** Set while a removal waits for Undo: {game, index, timer}. */
 let pending = null;
 /**
@@ -105,9 +133,41 @@ function activeRows() {
   return prefs.view === 'table' ? collectionRows : cardList;
 }
 
+/** @returns {string} the heading and tab title for a tab id */
+function titleOf(tab) {
+  if (tab === 'collection') return 'My collection';
+  if (tab === 'wishlist') return 'Wish list';
+  return customLists.find((l) => l.id === tab)?.name ?? 'My collection';
+}
+
+/** Builds the tab buttons; each shows how many games it holds. */
+function renderTabs() {
+  const tabs = [
+    { id: 'collection', label: 'My collection' },
+    { id: 'wishlist', label: 'Wish list' },
+    ...customLists.map((list) => ({ id: list.id, label: list.name })),
+  ];
+  const buttons = tabs.map((tab) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.tab = tab.id;
+    button.setAttribute('aria-pressed', String(tab.id === activeTab));
+    const count = collection.filter((g) => inList(g, tab.id)).length;
+    button.textContent = `${tab.label} (${count})`;
+    button.addEventListener('click', () => {
+      activeTab = tab.id;
+      renderCollection();
+    });
+    return button;
+  });
+  listTabs.replaceChildren(...buttons, newListButton);
+}
+
 function renderCollection() {
-  const visible = sortGames(filterGames(collection.map(effectiveGame), currentCriteria()), prefs.sort, prefs.dir);
-  const handlers = { onEdit: openEdit, onRemove: removeGame };
+  renderTabs();
+  const inTab = collection.filter((g) => inList(g, activeTab)).map(effectiveGame);
+  const visible = sortGames(filterGames(inTab, currentCriteria()), prefs.sort, prefs.dir);
+  const handlers = { onEdit: openEdit, onRemove: removeGame, onMove: moveGame, onLists: openMembership };
   renderGameTable(collectionRows, visible, handlers);
   renderGameCards(cardList, visible, handlers);
 
@@ -117,11 +177,19 @@ function renderCollection() {
   viewTableButton.setAttribute('aria-pressed', String(isTable));
   viewCardsButton.setAttribute('aria-pressed', String(!isTable));
 
-  collectionCount.textContent = collection.length ? `(${collection.length})` : '';
+  collectionHeading.textContent = titleOf(activeTab);
+  listActions.hidden = activeTab === 'collection' || activeTab === 'wishlist';
   collectionEmpty.hidden = visible.length > 0;
-  if (!loaded) collectionEmpty.textContent = 'Loading your collection…';
-  else if (collection.length === 0) collectionEmpty.textContent = 'Your collection is empty. Use “Add a game” above to add one.';
+  if (!loaded) collectionEmpty.textContent = 'Loading your games…';
+  else if (inTab.length === 0) collectionEmpty.textContent = emptyTextFor(activeTab);
   else collectionEmpty.textContent = 'No games match the filters.';
+}
+
+/** @returns {string} what an empty tab tells the user to do */
+function emptyTextFor(tab) {
+  if (tab === 'collection') return 'Your collection is empty. Use “Add a game” above to add one.';
+  if (tab === 'wishlist') return 'Your wish list is empty. Add a game here, or move one from your collection.';
+  return 'No games in this list yet. Use “Lists…” on a game to add it.';
 }
 
 function rowIndexOf(id) {
@@ -146,6 +214,15 @@ async function loadCollection() {
     say(messageFor(err));
   } finally {
     collectionSection.setAttribute('aria-busy', 'false');
+  }
+}
+
+async function loadLists() {
+  try {
+    customLists = await api.listLists();
+    renderCollection();
+  } catch (err) {
+    say(messageFor(err));
   }
 }
 
@@ -218,7 +295,7 @@ function openEdit(shown) {
  */
 function openGameDialog(target) {
   if (target.mode === 'suggestion' && collection.some((g) => g.id === target.item.id)) {
-    say(`${target.item.name} is already in your collection.`);
+    say(`${target.item.name} is already in your collection or wish list.`);
     return;
   }
   dialogTarget = target;
@@ -256,7 +333,7 @@ function openGameDialog(target) {
  */
 async function persistGame(target, values) {
   if (target.mode === 'manual') {
-    const game = await api.addManualGame(values);
+    const game = await api.addManualGame({ ...values, list: target.list });
     upsertInCollection(game);
     return `Added ${game.name}.`;
   }
@@ -264,7 +341,7 @@ async function persistGame(target, values) {
   if (target.mode === 'suggestion') {
     await commitPending(); // a removal waiting for Undo must reach the server first
     const { id, name, year } = target.item;
-    const game = await api.addGame({ id, name, year });
+    const game = await api.addGame({ id, name, year, list: target.list });
     upsertInCollection(game);
     Object.assign(target, { mode: 'edit', game });
     const changes = diffGame(game, values);
@@ -316,6 +393,114 @@ async function resetGame() {
   }
 }
 
+/** Moves a game between the collection and the wish list. A game is in one of them, never both. */
+async function moveGame(shown) {
+  const game = collection.find((g) => g.id === shown.id);
+  if (!game) return;
+  const target = listOf(game) === 'collection' ? 'wishlist' : 'collection';
+  const row = rowIndexOf(game.id);
+  try {
+    const saved = await api.patchGame(game.id, { list: target });
+    upsertInCollection(saved);
+    focusRow(row);
+    say(`Moved ${saved.name} to ${target === 'wishlist' ? 'the wish list' : 'your collection'}.`);
+  } catch (err) {
+    say(messageFor(err));
+  }
+}
+
+function openMembership(shown) {
+  const game = collection.find((g) => g.id === shown.id);
+  if (!game) return;
+  membershipTarget = game;
+  membershipTitle.textContent = `Custom lists for ${game.name}`;
+  membershipOptions.replaceChildren(...customLists.map((list) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = list.id;
+    box.checked = (game.lists ?? []).includes(list.id);
+    const text = document.createElement('span');
+    text.textContent = list.name;
+    label.append(box, text);
+    return label;
+  }));
+  membershipEmpty.hidden = customLists.length > 0;
+  membershipSave.disabled = customLists.length === 0;
+  membershipError.hidden = true;
+  membershipDialog.showModal();
+  (membershipOptions.querySelector('input') ?? $('#membership-cancel')).focus();
+}
+
+async function saveMembership(event) {
+  event.preventDefault();
+  const lists = [...membershipOptions.querySelectorAll('input:checked')].map((box) => box.value);
+  membershipSave.disabled = true;
+  membershipError.hidden = true;
+  try {
+    const saved = await api.patchGame(membershipTarget.id, { lists });
+    upsertInCollection(saved);
+    membershipDialog.close();
+    say(`Updated the custom lists for ${saved.name}.`);
+  } catch (err) {
+    membershipError.textContent = messageFor(err);
+    membershipError.hidden = false;
+  } finally {
+    membershipSave.disabled = false;
+  }
+}
+
+/** @param {{id: string, name: string}} [list] the list to rename; omit to create one */
+function openListDialog(list) {
+  listDialogTarget = list ?? null;
+  listDialogTitle.textContent = list ? 'Rename list' : 'New list';
+  listNameInput.value = list?.name ?? '';
+  listError.hidden = true;
+  listDialog.showModal();
+  listNameInput.focus();
+}
+
+async function saveListDialog(event) {
+  event.preventDefault();
+  const name = listNameInput.value.trim();
+  listSave.disabled = true;
+  listError.hidden = true;
+  try {
+    if (listDialogTarget) {
+      const saved = await api.renameList(listDialogTarget.id, name);
+      customLists = customLists.map((l) => (l.id === saved.id ? saved : l));
+      say(`Renamed the list to ${saved.name}.`);
+    } else {
+      const created = await api.createList(name);
+      customLists = [...customLists, created];
+      activeTab = created.id; // a new list is empty, so open it to show that
+      say(`Created the list ${created.name}.`);
+    }
+    listDialog.close();
+    renderCollection();
+  } catch (err) {
+    listError.textContent = messageFor(err);
+    listError.hidden = false;
+  } finally {
+    listSave.disabled = false;
+  }
+}
+
+async function deleteActiveList() {
+  const list = customLists.find((l) => l.id === activeTab);
+  if (!list) return;
+  if (!window.confirm(`Delete the list “${list.name}”? Its games stay in your collection.`)) return;
+  try {
+    await api.deleteList(list.id);
+    customLists = customLists.filter((l) => l.id !== list.id);
+    activeTab = 'collection';
+    await loadCollection(); // the server removed this list from every game
+    say(`Deleted the list ${list.name}.`);
+  } catch (err) {
+    say(messageFor(err));
+  }
+}
+
 /** Search and import messages stay inside the add dialog. */
 function sayInSearch(text) {
   searchStatus.textContent = text;
@@ -327,7 +512,7 @@ const combo = attachCombobox({
   search: (q) => api.search(q, false),
   onChoose: (item) => {
     addDialog.close();
-    openGameDialog({ mode: 'suggestion', item });
+    openGameDialog({ mode: 'suggestion', item, list: addTarget.value });
   },
   onResults: (items, q) => {
     liveButton.hidden = q.length < 2 || items.length > 0;
@@ -366,6 +551,8 @@ async function refreshStatus() {
 }
 
 openAddButton.addEventListener('click', () => {
+  // New games default to the tab the user is on, when that is a built-in list.
+  addTarget.value = activeTab === 'wishlist' ? 'wishlist' : 'collection';
   addDialog.showModal();
   input.focus();
   refreshStatus().catch((err) => sayInSearch(messageFor(err)));
@@ -416,7 +603,7 @@ undoButton.addEventListener('click', undoRemoval);
 
 addManualButton.addEventListener('click', () => {
   addDialog.close();
-  openGameDialog({ mode: 'manual' });
+  openGameDialog({ mode: 'manual', list: addTarget.value });
 });
 gameForm.addEventListener('submit', saveGameDialog);
 $('#game-cancel').addEventListener('click', () => gameDialog.close());
@@ -442,5 +629,14 @@ importFile.addEventListener('change', async () => {
 // Commit a pending removal when the window closes during its undo period.
 window.addEventListener('pagehide', commitPending);
 
+newListButton.addEventListener('click', () => openListDialog());
+renameListButton.addEventListener('click', () => openListDialog(customLists.find((l) => l.id === activeTab)));
+deleteListButton.addEventListener('click', deleteActiveList);
+listForm.addEventListener('submit', saveListDialog);
+$('#list-cancel').addEventListener('click', () => listDialog.close());
+membershipForm.addEventListener('submit', saveMembership);
+$('#membership-cancel').addEventListener('click', () => membershipDialog.close());
+
 loadCollection();
+loadLists();
 refreshStatus().catch((err) => say(messageFor(err)));

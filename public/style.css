@@ -174,6 +174,34 @@ select {
   margin: 0.5rem 0;
 }
 
+.list-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.list-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.membership {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.membership label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .view-toggle {
   display: inline-flex;
 }

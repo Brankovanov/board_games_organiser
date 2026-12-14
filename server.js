@@ -7,7 +7,7 @@ import { createBggClient } from './src/bggClient.js';
 import { fail, readJson, readText, sendError, sendJson } from './src/http.js';
 import { parseSearchItems, parseThingItems } from './src/xml.js';
 import { buildIndex, loadIndex, MAX_RESULTS, queryIndex, saveIndex } from './src/searchIndex.js';
-import { createStore, isGameId, toGamePatch, toGameRecord, toManualRecord } from './src/store.js';
+import { createStore, isGameId, isListId, toGamePatch, toGameRecord, toManualRecord } from './src/store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -48,6 +48,28 @@ async function handleApi(req, res, url, { store, bgg, index, dataDir }) {
     const id = url.searchParams.get('id');
     if (!isGameId(id)) throw fail('BAD_INPUT', 'id must be a string of digits');
     await store.remove(id);
+    res.writeHead(204).end();
+    return;
+  }
+
+  if (route === 'GET /api/lists') {
+    return sendJson(res, 200, await store.listLists());
+  }
+
+  if (route === 'POST /api/lists') {
+    return sendJson(res, 201, await store.createList(await readJson(req)));
+  }
+
+  if (route === 'PATCH /api/lists') {
+    const id = url.searchParams.get('id');
+    if (!isListId(id)) throw fail('BAD_INPUT', 'id must be 12 hex characters');
+    return sendJson(res, 200, await store.renameList(id, await readJson(req)));
+  }
+
+  if (route === 'DELETE /api/lists') {
+    const id = url.searchParams.get('id');
+    if (!isListId(id)) throw fail('BAD_INPUT', 'id must be 12 hex characters');
+    await store.deleteList(id);
     res.writeHead(204).end();
     return;
   }

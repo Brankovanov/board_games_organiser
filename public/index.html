@@ -17,8 +17,15 @@
       <p id="message" class="muted" role="status"></p>
 
       <section id="collection-section" aria-labelledby="collection-heading">
+        <div id="list-tabs" class="list-tabs" role="group" aria-label="Lists">
+          <button id="new-list" type="button">New list</button>
+        </div>
         <div class="section-head">
-          <h2 id="collection-heading" tabindex="-1">My collection <span id="collection-count" class="muted"></span></h2>
+          <h2 id="collection-heading" tabindex="-1"></h2>
+          <div id="list-actions" class="list-actions" role="group" aria-label="This list" hidden>
+            <button id="rename-list" type="button">Rename list</button>
+            <button id="delete-list" type="button">Delete list</button>
+          </div>
           <div class="view-toggle" role="group" aria-label="Display as">
             <button id="view-table" type="button" aria-pressed="false">Table</button>
             <button id="view-cards" type="button" aria-pressed="false">Cards</button>
@@ -100,6 +107,13 @@
 
     <dialog id="add-dialog" aria-labelledby="add-dialog-title">
       <h2 id="add-dialog-title">Add a game</h2>
+      <div class="field">
+        <label for="add-target">Add to</label>
+        <select id="add-target">
+          <option value="collection">My collection</option>
+          <option value="wishlist">Wish list</option>
+        </select>
+      </div>
       <form id="search-form" role="search">
         <label for="search-input">Search BoardGameGeek by name</label>
         <div class="combo">
@@ -164,6 +178,37 @@
           <span class="spacer"></span>
           <button id="game-cancel" type="button">Cancel</button>
           <button id="game-save" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="list-dialog" aria-labelledby="list-dialog-title">
+      <form id="list-form" method="dialog">
+        <h2 id="list-dialog-title"></h2>
+        <div class="field">
+          <label for="list-name">List name</label>
+          <input id="list-name" type="text" maxlength="50" required autocomplete="off">
+        </div>
+        <p id="list-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button id="list-cancel" type="button">Cancel</button>
+          <button id="list-save" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="membership-dialog" aria-labelledby="membership-dialog-title">
+      <form id="membership-form" method="dialog">
+        <h2 id="membership-dialog-title"></h2>
+        <p class="muted">Pick the custom lists this game belongs to. A game can be in several.</p>
+        <fieldset id="membership-options" class="membership"></fieldset>
+        <p id="membership-empty" class="muted" hidden>No custom lists yet. Use “New list” above to create one.</p>
+        <p id="membership-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button id="membership-cancel" type="button">Cancel</button>
+          <button id="membership-save" type="submit">Save</button>
         </div>
       </form>
     </dialog>

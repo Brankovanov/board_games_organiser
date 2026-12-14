@@ -59,6 +59,24 @@ export function sourceOf(game) {
   return game.source === 'manual' ? 'manual' : 'bgg';
 }
 
+/**
+ * The built-in list a game is in. A game with no `list` field is in the collection.
+ * @returns {'collection' | 'wishlist'}
+ */
+export function listOf(game) {
+  return game.list === 'wishlist' ? 'wishlist' : 'collection';
+}
+
+/**
+ * Whether a game belongs to a tab. Tabs are the two built-in lists or a custom list id.
+ * @param {object} game
+ * @param {string} tab 'collection' | 'wishlist' | custom list id
+ */
+export function inList(game, tab) {
+  if (tab === 'collection' || tab === 'wishlist') return listOf(game) === tab;
+  return Array.isArray(game.lists) && game.lists.includes(tab);
+}
+
 /** @returns {number | null} the value as an integer, or null when it is not one */
 function toInteger(value) {
   const text = String(value ?? '').trim();
@@ -178,20 +196,30 @@ function sourceText(game) {
   return sourceOf(game) === 'manual' ? 'Manual' : 'BoardGameGeek';
 }
 
-/** Builds an Edit and Remove button pair for one game. */
-function actionButtons(game, { onEdit, onRemove }) {
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.textContent = 'Edit';
-  edit.setAttribute('aria-label', `Edit ${game.name}`);
-  edit.addEventListener('click', () => onEdit(game));
-
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.textContent = 'Remove';
-  remove.setAttribute('aria-label', `Remove ${game.name} from my collection`);
-  remove.addEventListener('click', () => onRemove(game));
-  return [edit, remove];
+/**
+ * Builds the action buttons for one game. Move and Lists are optional handlers.
+ * @param {object} game
+ * @param {{onEdit: Function, onRemove: Function, onMove?: Function, onLists?: Function}} handlers
+ */
+function actionButtons(game, { onEdit, onRemove, onMove, onLists }) {
+  const make = (text, label, onClick) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', () => onClick(game));
+    return button;
+  };
+  const buttons = [];
+  if (onMove) {
+    const toWishList = listOf(game) === 'collection';
+    const target = toWishList ? 'wish list' : 'collection';
+    buttons.push(make(`To ${target}`, `Move ${game.name} to ${target}`, onMove));
+  }
+  if (onLists) buttons.push(make('Lists…', `Custom lists for ${game.name}`, onLists));
+  buttons.push(make('Edit', `Edit ${game.name}`, onEdit));
+  buttons.push(make('Remove', `Remove ${game.name} from all lists`, onRemove));
+  return buttons;
 }
 
 /**
