@@ -101,11 +101,11 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** fixtures exist and the open questions are answered.
 
 ### Phase 1: Baseline and refactor (1 day)
-- [ ] Create the section 3 layout. No application code exists yet, so build it from scratch.
-- [ ] `config.js`: `DATA_DIR` from env. Production default `%APPDATA%\Board Game Catalogue\data` (D6); dev sets `DATA_DIR=./tmp-data`. Never resolve data relative to the working or install directory.
-- [ ] `store.js`: atomic writes (write temp file, then rename); serialise writes with a promise chain to avoid lost updates.
-- [ ] Make `POST /api/games` idempotent and add `addedAt`.
-- [ ] Add `node:test` setup and tests for `store.js` and the route handler (use `start(0)` and `fetch`).
+- [x] Create the section 3 layout for the files Phase 1 needs. `bggClient.js`, `searchIndex.js`, `xml.js` come with Phases 2–3, and `main.js` with Electron in Phase 4.
+- [x] `config.js`: `DATA_DIR` from env. Production default `%APPDATA%\Board Game Catalogue\data` (D6); dev sets `DATA_DIR=./tmp-data`. Never resolve data relative to the working or install directory.
+- [x] `store.js`: atomic writes (write temp file, then rename); serialise writes with a promise chain to avoid lost updates.
+- [x] Make `POST /api/games` idempotent and add `addedAt`.
+- [x] Add `node:test` setup and tests for `store.js` and the route handler (use `start(0)` and `fetch`).
 
 **Done when:** `npm test` passes and `npm start` behaves as before.
 
