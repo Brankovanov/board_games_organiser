@@ -150,11 +150,11 @@ Each phase ends in a working app and a commit. Do them in order.
 **Done when:** keyboard-only use covers search, add, filter, remove; manual check at 360, 768, and 1280 px widths in light and dark mode.
 
 ### Phase 6: Packaging and release (1 day)
-- [ ] `electron-builder` NSIS config; verify the installer on a clean Windows 11 VM.
-- [ ] Confirm data survives uninstall/reinstall and upgrade (`deleteAppDataOnUninstall: false`).
-- [ ] `npm run dist` produces `dist/Board Game Catalogue Setup x.y.z.exe`; document the SmartScreen warning in `README.md`.
-- [ ] No auto-update in v1 (see Phase 7).
-- [ ] README: install, import data, set token, backup (copy the `DATA_DIR` folder), attribution to BGG per the Terms of Use.
+- [ ] `electron-builder` NSIS config (done, per-user, `deleteAppDataOnUninstall: false`); verify the installer on a clean Windows 11 VM (open: silent install/run/uninstall verified on the dev PC only).
+- [ ] Confirm data survives uninstall/reinstall and upgrade (`deleteAppDataOnUninstall: false`). Uninstall verified; reinstall and upgrade still open.
+- [x] `npm run dist` produces `dist/Board Game Catalogue Setup x.y.z.exe`; document the SmartScreen warning in `README.md`.
+- [x] No auto-update in v1 (see Phase 7).
+- [ ] README: install, import data, set token, backup (copy the `DATA_DIR` folder), attribution to BGG per the Terms of Use (attribution wording still VERIFY).
 
 **Done when:** a fresh machine can install, import data, add games, and keep them after an upgrade.
 

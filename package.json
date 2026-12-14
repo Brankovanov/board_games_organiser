@@ -12,12 +12,36 @@
   "scripts": {
     "start": "node server.js",
     "desktop": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.brankovanov.boardgamecatalogue",
+    "productName": "Board Game Catalogue",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "src/**/*",
+      "public/**/*",
+      "desktop/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
   },
   "devDependencies": {
-    "electron": "45.7.0"
-  },
-  "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0"
   }
 }
